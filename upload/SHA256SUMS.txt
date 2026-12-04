@@ -1,0 +1,8 @@
+b98375a40e99c80a51aeb416894fab708e954fec397f95dbabba464eadebe4f7  V0.1.3-Assets-License.md
+4eb64e4b158dc7b57c3b56ef5c8aadd1460d846a03483d78286eb31eb6a467a6  V0.1.3-Changelog.md
+5d46c70c251937e4a940e7dae15c1f8b5ec7ec22484e5db9a47b0d9409d0b6c9  V0.1.3-Screenshots.zip
+e3534f6d7e93480e751234b233b3229bf0e0def959017aba442f47f818cec845  V0.1.3-Test-Report.md
+127b42a163a577f67ab1aa4aae0807d7e514925905c2dc6b5e10c636b2c6b4f9  YunqiSect-V0.1.3-Android.apk
+b6d271ad3634a6539c0a7d8b49a57f3edb93ed4b0d7b667f42f53524d1663661  YunqiSect-V0.1.3-Full.zip
+9454addca09fa4b4426360e8aae473c0ccc409534a092b49a76e68bed0dc5347  YunqiSect-V0.1.3-Godot-Source.zip
+e2a2f1444ec472471f66c1082ff30ec9444cbd8ca145dbcc3b2acc783fd83df2  YunqiSect-V0.1.3-Windows-x64.zip

@@ -1,0 +1,51 @@
+name: Upload verified V0.1.3 release assets
+on:
+  push:
+    branches: [v0.1.3-release-assets]
+permissions:
+  contents: write
+concurrency:
+  group: yunqi-v013-release
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Download and verify versioned artifacts
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/upload"
+          fetch() {
+            curl --fail --silent --show-error --location --retry 3 "$base/$1" -o "$1"
+          }
+          fetch parts.txt
+          fetch SHA256SUMS.txt
+          for document in Changelog Test-Report Assets-License; do
+            fetch "V0.1.3-$document.md"
+          done
+          while read -r chunks target; do
+            for ((number=0; number<chunks; number++)); do
+              printf -v part '%s.part%02d' "$target" "$number"
+              fetch "$part"
+              cat "$part" >> "$target"
+              rm "$part"
+            done
+          done < parts.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload the verified files to the V0.1.3 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.1.3 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          gh release upload v0.1.3 --repo "$GITHUB_REPOSITORY" \
+            'YunqiSect-V0.1.3-Android.apk#修仙宗门物语-V0.1.3-安卓竖屏.apk' \
+            'YunqiSect-V0.1.3-Windows-x64.zip#修仙宗门物语-V0.1.3-Windows运行版.zip' \
+            'YunqiSect-V0.1.3-Godot-Source.zip#修仙宗门物语-V0.1.3-Godot完整源工程.zip' \
+            'YunqiSect-V0.1.3-Full.zip#修仙宗门物语-V0.1.3-美术与UI品质升级-完整交付包.zip' \
+            'V0.1.3-Screenshots.zip#V0.1.3 实际运行截图.zip' \
+            'SHA256SUMS.txt#SHA-256 文件校验' \
+            'V0.1.3-Changelog.md#V0.1.3 中文更新日志' \
+            'V0.1.3-Test-Report.md#V0.1.3 中文实测报告' \
+            'V0.1.3-Assets-License.md#V0.1.3 美术规范与素材授权'
