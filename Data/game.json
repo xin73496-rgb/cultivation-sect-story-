@@ -61,6 +61,6 @@
       {"min": 145, "label": "凝气中阶"}, {"min": 380, "label": "凝气圆满"}
     ]
   },
-  "camera": {"zoom": 0.64, "min_zoom": 0.37, "max_zoom": 2.05, "zoom_step": 1.18, "drag_slop": 8.0},
+  "camera": {"zoom": 0.64, "portrait_zoom": 0.90, "min_zoom": 0.37, "max_zoom": 2.05, "zoom_step": 1.18, "drag_slop": 8.0},
   "save": {"version": 1}
 }

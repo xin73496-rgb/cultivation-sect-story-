@@ -5,6 +5,7 @@ var game: SectSimulation
 var art: SectArt
 var offset := Vector2.ZERO
 var zoom := 1.0
+var portrait := false
 var frame := Rect2(0, 100, 994, 525)
 var hover := Vector2i(-1, -1)
 var selected := Vector2i(-1, -1)
@@ -25,18 +26,20 @@ func configure(simulation: SectSimulation, assets: SectArt) -> void:
 	reset_camera()
 	queue_redraw()
 
-func resize_frame(area: Rect2, first := false) -> void:
+func resize_frame(area: Rect2, first := false, phone := false) -> void:
 	var shift := area.get_center() - frame.get_center()
+	var changed_orientation := phone != portrait
+	portrait = phone
 	frame = area
-	if first:
+	if first or changed_orientation:
 		reset_camera()
 	else:
 		pan(shift)
 
 func reset_camera() -> void:
-	var tile_w := game.projection.half_tile.x
-	var width := (game.world.size.x + game.world.size.y) * tile_w
-	zoom = minf(float(game.data.game["camera"]["zoom"]), (frame.size.x - 18.0) / width)
+	var settings: Dictionary = game.data.game["camera"]
+	var width := (game.world.size.x + game.world.size.y) * game.projection.half_tile.x
+	zoom = float(settings["portrait_zoom"]) if portrait else minf(float(settings["zoom"]), (frame.size.x - 18.0) / width)
 	var center := (Vector2(game.world.size) - Vector2.ONE) * 0.5
 	offset = frame.get_center() + Vector2(0, 8) - game.projection.to_world(center) * zoom
 	queue_redraw()
@@ -49,16 +52,27 @@ func cell_at(canvas: Vector2) -> Vector2i:
 
 func pan(delta: Vector2) -> void:
 	offset += delta
-	var midpoint := game.projection.to_world((Vector2(game.world.size) - Vector2.ONE) * 0.5) * zoom
-	var limit := frame.grow(72.0)
-	offset = (offset + midpoint).clamp(limit.position, limit.end) - midpoint
+	_limit_pan()
 	queue_redraw()
 
-func zoom_by(factor: float, pivot: Vector2) -> void:
+func _limit_pan() -> void:
+	var last := Vector2(game.world.size) - Vector2.ONE
+	var extent_left := game.projection.to_world(Vector2(0,last.y)).x
+	var extent_right := game.projection.to_world(Vector2(last.x,0)).x
+	var extent_bottom := game.projection.to_world(last).y
+	var center := frame.get_center()
+	# Every extremal cell may reach the viewport center at any allowed zoom.
+	var margins := game.projection.half_tile
+	var first := Vector2(extent_left,0) - margins
+	var final := Vector2(extent_right,extent_bottom) + margins
+	offset = offset.clamp(center - final * zoom,center - first * zoom)
+
+func zoom_by(factor: float, pivot: Vector2, translation := Vector2.ZERO) -> void:
 	var settings: Dictionary = game.data.game["camera"]
 	var anchored := (pivot - offset) / zoom
 	zoom = clampf(zoom * factor, settings["min_zoom"], settings["max_zoom"])
-	offset = pivot - anchored * zoom
+	offset = pivot + translation - anchored * zoom
+	_limit_pan()
 	queue_redraw()
 
 func focus(cell: Vector2) -> void:
@@ -71,7 +85,11 @@ func build_cell() -> Vector2i:
 func _draw() -> void:
 	if game == null:
 		return
-	draw_texture_rect(art.texture("UI/mountain_mist"), get_viewport_rect(), false)
+	var background := art.texture("UI/mountain_mist")
+	var screen := get_viewport_rect()
+	var fit := maxf(screen.size.x / background.get_width(),screen.size.y / background.get_height())
+	var backdrop := background.get_size() * fit
+	draw_texture_rect(background,Rect2(screen.get_center()-backdrop*0.5,backdrop),false)
 	if revision != game.world.revision:
 		_rebuild()
 	draw_set_transform(offset, 0.0, Vector2(zoom, zoom))

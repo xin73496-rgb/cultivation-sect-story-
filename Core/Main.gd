@@ -11,14 +11,32 @@ var save_pending := false
 var save_status := "尚未手动存档"
 var previous_speed := 1
 var closing := false
+var rotation_preview := false
+
+func _portrait_layout() -> bool:
+	var pixels := get_window().size
+	return OS.has_feature("android") or (rotation_preview and pixels.y > pixels.x)
+
+func _update_display() -> void:
+	var portrait := _portrait_layout()
+	var target := SectDisplayLayout.PORTRAIT if portrait else SectDisplayLayout.LANDSCAPE
+	if get_window().content_scale_size != target:
+		get_window().content_scale_size = target
+	if hud != null:
+		if hud.is_portrait != portrait:
+			hud.set_portrait(portrait)
+		if OS.has_feature("android"):
+			hud.set_physical_safe_area(DisplayServer.get_display_safe_area())
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	_update_display()
 	view = SectWorldView.new()
 	add_child(view)
 	hud = SectHud.new()
 	add_child(hud)
-	hud.setup(art,view,data)
+	hud.setup(art,view,data,_portrait_layout())
+	_update_display()
 	hud.command.connect(_command)
 	hud.map_resized.connect(view.resize_frame)
 	input = SectMapInput.new()
@@ -27,6 +45,8 @@ func _ready() -> void:
 	input.tapped.connect(_map_tap)
 	input.pointed.connect(_pointer)
 	add_child(input)
+	hud.map_interrupted.connect(input.cancel_gesture)
+	get_window().size_changed.connect(_update_display,CONNECT_DEFERRED)
 	var saved := save_store.load_game()
 	if saved.has("game"):
 		_bind_game(saved["game"])
@@ -52,7 +72,7 @@ func _bind_game(simulation: SectSimulation) -> void:
 	view.configure(game,art)
 	hud.bind_game(game)
 	view.reset_camera()
-	game.activity.connect(hud.toast)
+	game.activity.connect(hud.record_activity)
 	game.day_started.connect(_day_started)
 
 func _start_new() -> void:
@@ -89,11 +109,20 @@ func _save(automatic: bool) -> void:
 func _notification(what: int) -> void:
 	if game == null or closing:
 		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud.is_portrait:
+		if hud.confirmation.visible:
+			hud.pending_confirmation.clear()
+			hud.confirmation.hide()
+			return
+		if hud.details.visible:
+			_command("close_drawer",null)
+			return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		closing = true
 		_save(true)
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		input.reset_gesture()
 		_save(true)
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -171,6 +200,15 @@ func _command(action: String, value: Variant) -> void:
 			view.chosen_person = 0
 			view.chosen_building = 0
 			hud.open_page(value)
+		"toggle_activity":
+			if hud.details.visible and hud.details.page == "activity":
+				hud.close_drawer()
+			else:
+				_leave_preview()
+				hud.open_page("activity")
+		"close_drawer":
+			_leave_preview()
+			hud.close_drawer()
 		"choose_build":
 			view.preview_kind = value
 			view.preview_locked = false
@@ -181,7 +219,7 @@ func _command(action: String, value: Variant) -> void:
 			_leave_preview()
 			hud.open_page("build")
 		"place":
-			if not view.preview_locked:
+			if not view.preview_locked or input.block_confirmation:
 				return
 			var site := game.build(view.preview_kind,view.selected)
 			if site != null:
@@ -199,6 +237,7 @@ func _command(action: String, value: Variant) -> void:
 		"focus_person":
 			var person: SectDisciple = game.agents.get(value)
 			if person != null:
+				hud.close_drawer()
 				view.focus(person.position)
 		"priority":
 			if game.set_priority(value[0],value[1]):

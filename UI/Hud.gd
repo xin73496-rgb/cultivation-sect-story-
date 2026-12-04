@@ -2,7 +2,8 @@ class_name SectHud
 extends Control
 
 signal command(name: String, value: Variant)
-signal map_resized(area: Rect2, first: bool)
+signal map_resized(area: Rect2, first: bool, portrait: bool)
+signal map_interrupted
 
 const TABS := {
 	"build": ["build","建造"], "disciples": ["people","弟子"], "cultivation": ["cultivate","修炼"],
@@ -16,6 +17,9 @@ var view: SectWorldView
 var game: SectSimulation
 var top: VBoxContainer
 var toolbar: PanelContainer
+var phone: SectPortraitChrome
+var is_portrait := false
+var physical_safe_area := Rect2i()
 var details: SectDetails
 var date_label: Label
 var time_label: Label
@@ -25,6 +29,7 @@ var valley_label: Label
 var definitions: SectData
 var map_title: PanelContainer
 var controls: PanelContainer
+var zoom_buttons: Array[Button] = []
 var detail_labels: Dictionary = {}
 var speed_buttons: Dictionary = {}
 var nav_buttons: Dictionary = {}
@@ -37,7 +42,7 @@ var pending_confirmation: Array = []
 var elapsed := 0.0
 var first_layout := true
 
-func setup(graphics: SectArt, world_view: SectWorldView, config: SectData) -> void:
+func setup(graphics: SectArt, world_view: SectWorldView, config: SectData, portrait := false) -> void:
 	definitions = config
 	art = graphics
 	view = world_view
@@ -46,6 +51,11 @@ func setup(graphics: SectArt, world_view: SectWorldView, config: SectData) -> vo
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_make_top()
 	_make_toolbar()
+	phone = SectPortraitChrome.new()
+	add_child(phone)
+	phone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	phone.setup(style,art,definitions,TABS)
+	phone.command.connect(func(action,value): command.emit(action,value))
 	details = SectDetails.new()
 	details.setup(style,art,view)
 	details.command.connect(func(action,value): command.emit(action,value))
@@ -54,20 +64,23 @@ func setup(graphics: SectArt, world_view: SectWorldView, config: SectData) -> vo
 	confirmation = ConfirmationDialog.new()
 	confirmation.title = "宗门管理"
 	confirmation.theme = style.theme
+	confirmation.exclusive = true
 	confirmation.ok_button_text = "确认"
 	confirmation.cancel_button_text = "取消"
 	confirmation.confirmed.connect(_confirmed)
 	confirmation.canceled.connect(func(): pending_confirmation.clear())
 	add_child(confirmation)
 	resized.connect(_layout)
+	set_portrait(portrait)
 
 func bind_game(simulation: SectSimulation) -> void:
 	game = simulation
 	details.game = game
+	details.reset_activity()
 	valley_label.text = game.data.game["initial"]["valley_name"]
 	sect_label.text = "%s   /   %s" % [game.sect_name,valley_label.text]
 	open_page("sect")
-	_layout()
+	close_drawer()
 
 func _make_top() -> void:
 	top = style.column(0)
@@ -153,6 +166,7 @@ func _make_map_chrome() -> void:
 		button.custom_minimum_size.x = 43
 		button.pressed.connect(func(): command.emit(spec[1],null))
 		zoom_row.add_child(button)
+		zoom_buttons.append(button)
 	controls = style.card(zoom_row,Color("#1b3b31"),Color("#779383"),5,5)
 	add_child(controls)
 	notification_label = style.label("",15,SectStyle.LIGHT)
@@ -164,25 +178,56 @@ func _make_map_chrome() -> void:
 	add_child(notification)
 	notification.hide()
 
+func set_portrait(enabled: bool) -> void:
+	is_portrait = enabled
+	top.visible = not enabled
+	toolbar.visible = not enabled
+	phone.visible = enabled
+	details.set_mobile(enabled)
+	for button in zoom_buttons:
+		button.custom_minimum_size = Vector2(77,66) if enabled else Vector2(43,39)
+		button.add_theme_font_size_override("font_size",23 if enabled else 15)
+	if game != null:
+		map_interrupted.emit()
+		var page := details.page
+		if page == "menu" and not enabled:
+			page = "sect"
+		details.populate(page,details.object_id,details.build_kind)
+		if not enabled:
+			details.show()
+		_layout()
+
+func set_physical_safe_area(area: Rect2i) -> void:
+	if area != physical_safe_area:
+		physical_safe_area = area
+		map_interrupted.emit()
+		_layout()
+
 func _safe_rect() -> Rect2:
-	var size_in_view := size
-	if not OS.has_feature("android"):
-		return Rect2(Vector2.ZERO,size_in_view)
-	var window_pixels := Vector2(get_window().size)
-	var safe := DisplayServer.get_display_safe_area()
-	if window_pixels.x <= 0.0 or window_pixels.y <= 0.0 or safe.size.x <= 0 or safe.size.y <= 0:
-		return Rect2(Vector2.ZERO,size_in_view)
-	var scale_factor := size_in_view / window_pixels
-	var start := Vector2(safe.position).clamp(Vector2.ZERO,window_pixels) * scale_factor
-	var end := Vector2(safe.end).clamp(Vector2.ZERO,window_pixels) * scale_factor
-	if (end-start).x < 800.0 or (end-start).y < 440.0:
-		return Rect2(Vector2.ZERO,size_in_view)
-	return Rect2(start,end-start)
+	return SectDisplayLayout.logical_safe_rect(size,get_window().size,physical_safe_area)
 
 func _layout() -> void:
-	if game == null or size.x < 800.0:
+	if game == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var safe := _safe_rect()
+	if is_portrait:
+		phone.fit(safe,details)
+		map_area = phone.map_area
+	else:
+		_fit_landscape(safe)
+	var modal := is_portrait and details.visible and not details.is_placement()
+	map_title.visible = not modal
+	controls.visible = not modal
+	map_title.position = map_area.position + Vector2(16,5)
+	if is_portrait:
+		controls.position = map_area.end-controls.get_combined_minimum_size()-Vector2(13,11)
+	else:
+		controls.position = map_area.end-Vector2(154,56)
+	_position_toast()
+	map_resized.emit(map_area,first_layout,is_portrait)
+	first_layout = false
+
+func _fit_landscape(safe: Rect2) -> void:
 	top.position = safe.position
 	top.size.x = safe.size.x
 	var top_height := top.get_combined_minimum_size().y
@@ -195,11 +240,6 @@ func _layout() -> void:
 	details.size = Vector2(panel_width,maxf(230.0,footer_y-panel_top-10.0))
 	map_area = Rect2(Vector2(safe.position.x,panel_top),
 		Vector2(details.position.x-safe.position.x-7.0,footer_y-panel_top-2.0))
-	map_title.position = map_area.position + Vector2(16,5)
-	controls.position = map_area.end - Vector2(154,56)
-	_position_toast()
-	map_resized.emit(map_area,first_layout)
-	first_layout = false
 
 func _position_toast() -> void:
 	var width := maxf(142.0,notification.get_combined_minimum_size().x)
@@ -207,11 +247,23 @@ func _position_toast() -> void:
 	notification.position = Vector2(map_area.get_center().x-width*0.5,map_area.end.y-58.0)
 
 func accepts_map(point: Vector2) -> bool:
+	if confirmation.visible or (is_portrait and details.visible and not details.is_placement()):
+		return false
 	return map_area.has_point(point) and not controls.get_rect().has_point(point) \
-		and not confirmation.visible
+		and not map_title.get_rect().has_point(point)
+
+func close_drawer() -> void:
+	if is_portrait and details.visible:
+		map_interrupted.emit()
+		details.hide()
+		_layout()
+		refresh()
 
 func open_page(page: String, id := 0, kind := "") -> void:
+	map_interrupted.emit()
 	details.populate(page,id,kind)
+	details.show()
+	_layout()
 	var tab := page
 	if page == "person":
 		tab = "disciples"
@@ -232,7 +284,10 @@ func refresh() -> void:
 	for speed in speed_buttons:
 		speed_buttons[speed].set_pressed_no_signal(game.calendar.speed == speed)
 	map_hint.text = "宗门驻地   ·   %d × %d" % [game.world.size.x,game.world.size.y]
-	details.refresh()
+	if is_portrait:
+		phone.refresh(game,details.page,details.visible,details.latest_activity())
+	if details.visible:
+		details.refresh()
 
 func _process(delta: float) -> void:
 	if game == null:
@@ -240,11 +295,17 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if elapsed >= 0.12:
 		elapsed = 0.0
+		if OS.has_feature("android"):
+			set_physical_safe_area(DisplayServer.get_display_safe_area())
 		refresh()
 	if notification.visible:
 		notification_life -= delta
 		if notification_life <= 0.0:
 			notification.hide()
+
+func record_activity(message: String) -> void:
+	details.remember_activity(message)
+	toast(message)
 
 func toast(message: String) -> void:
 	notification_label.text = message
@@ -253,10 +314,11 @@ func toast(message: String) -> void:
 	_position_toast()
 
 func ask(title: String, message: String, action: String, value: Variant = null) -> void:
+	map_interrupted.emit()
 	pending_confirmation = [action,value]
 	confirmation.title = title
 	confirmation.dialog_text = message
-	confirmation.popup_centered(Vector2i(420,150))
+	confirmation.popup_centered(Vector2i(520,196) if is_portrait else Vector2i(420,150))
 
 func _confirmed() -> void:
 	if pending_confirmation.size() == 2:

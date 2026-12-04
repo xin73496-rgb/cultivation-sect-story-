@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="修仙宗门物语"
-config/version="0.1.0"
+config/version="0.1.1"
 config/icon="res://Assets/UI/app_icon.png"
 run/max_fps=60
 run/main_scene="res://Core/Main.tscn"
@@ -11,10 +11,12 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [display]
 window/size/viewport_width=1280
+window/size/viewport_width.android=720
 window/size/viewport_height=720
+window/size/viewport_height.android=1280
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=0
+window/handheld/orientation=1
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
