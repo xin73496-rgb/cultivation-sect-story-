@@ -1,0 +1,6 @@
+78c63c012768deff91acbdd05ab971e6db753d13f1d9113a263f222184c8eece  YunqiSect-V0.1.2-Android.apk
+fbdfbaa132f8a97c651ea8b0927efc332ee5ba5c4e38cfb5c2e6ad6088056506  YunqiSect-V0.1.2-Windows-x64.zip
+082e1683157a87f56bc96d8c5ce853acd4ad41fc09d8f8773d1904f93614a045  YunqiSect-V0.1.2-Godot-Source.zip
+6027a8a82037434732ef482b2bbd40f8ee2117610c6e8d047c003feb51a6a4fe  YunqiSect-V0.1.2-Full.zip
+2c409a3a58be07a74cade658f880018150d042caca77ebb4e38aebdbfc54ce85  V0.1.2-Changelog.md
+d17cd361d91b8a7cb5d1ab936dfa63807ebde99103fc06cc5d2ae3084a3ff15e  V0.1.2-Test-Report.md

@@ -1,0 +1,48 @@
+name: Upload verified V0.1.2 release assets
+on:
+  push:
+    branches: [v0.1.2-release-assets]
+permissions:
+  contents: write
+concurrency:
+  group: yunqi-v012-release
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Assemble and verify release files
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/upload"
+          fetch() {
+            curl --fail --silent --show-error --location --retry 3 "$base/$1" -o "$1"
+          }
+          fetch parts.txt
+          fetch SHA256SUMS.txt
+          fetch V0.1.2-Changelog.md
+          fetch V0.1.2-Test-Report.md
+          while read -r final_count final_name; do
+            for ((number=0; number<final_count; number++)); do
+              printf -v part '%s.part%02d' "$final_name" "$number"
+              fetch "$part"
+              cat "$part" >> "$final_name"
+              rm "$part"
+            done
+          done < parts.txt
+          sha256sum --check SHA256SUMS.txt
+      - name: Upload independent assets to the V0.1.2 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.1.2 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          gh release upload v0.1.2 --repo "$GITHUB_REPOSITORY" \
+            'YunqiSect-V0.1.2-Android.apk#修仙宗门物语-V0.1.2-安卓竖屏.apk' \
+            'YunqiSect-V0.1.2-Windows-x64.zip#修仙宗门物语-V0.1.2-Windows运行版.zip' \
+            'YunqiSect-V0.1.2-Godot-Source.zip#修仙宗门物语-V0.1.2-Godot完整源工程.zip' \
+            'YunqiSect-V0.1.2-Full.zip#修仙宗门物语-V0.1.2-完整交付包.zip' \
+            'SHA256SUMS.txt#SHA-256 文件校验' \
+            'V0.1.2-Changelog.md#V0.1.2 中文更新日志' \
+            'V0.1.2-Test-Report.md#V0.1.2 中文测试报告'
