@@ -1,0 +1,31 @@
+name: Upload verified V0.1 release assets
+on:
+  push:
+    branches: [v0.1-release-upload]
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified V0.1 files
+        env:
+          DELIVERY_COMMIT: cb1a8e902bb2727b52d4db680571a29e441ec048
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/xin73496-rgb/cultivation-sect-story-/$DELIVERY_COMMIT/downloads"
+          curl --fail --silent --show-error --location --retry 3 "$base/YunqiSect-0.1-debug.apk" -o YunqiSect-0.1-debug.apk
+          curl --fail --silent --show-error --location --retry 3 "$base/YunqiSect-V0.1-Windows-x64.zip" -o YunqiSect-V0.1-Windows-x64.zip
+          curl --fail --silent --show-error --location --retry 3 "$base/YunqiSect-V0.1-Godot-Source.zip" -o YunqiSect-V0.1-Godot-Source.zip
+          sha256sum --check <<'SUMS'
+          525089925b930682305e27be276a7e8970883f1de0428dd542ed05c52925b151  YunqiSect-0.1-debug.apk
+          83469ddfa0a0fbf65956caf4703f51c9236488b199a76fdb1d596f83e443cc93  YunqiSect-V0.1-Windows-x64.zip
+          7a3a8591c26e858bb28cbbddc6169099739e64d053c0168457c4669f481aed61  YunqiSect-V0.1-Godot-Source.zip
+          SUMS
+      - name: Upload to the existing V0.1 draft release
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          gh release upload v0.1.0 --repo "$GITHUB_REPOSITORY" \
+            YunqiSect-0.1-debug.apk YunqiSect-V0.1-Windows-x64.zip \
+            YunqiSect-V0.1-Godot-Source.zip
