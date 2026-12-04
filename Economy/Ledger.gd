@@ -29,21 +29,26 @@ func fits(new_caps: Dictionary) -> bool:
 			return false
 	return true
 
-func problem(delta: Dictionary) -> String:
+func problem(delta: Dictionary, new_caps: Dictionary = {}) -> String:
+	var limits := capacity if new_caps.is_empty() else new_caps
 	for key in delta:
 		if not definitions.has(key) or not (delta[key] is int or delta[key] is float) \
 				or not is_finite(float(delta[key])) or float(delta[key]) != int(delta[key]):
 			return "资源数据无效"
-		var amount := int(stock[key]) + int(delta[key])
+	var issues := PackedStringArray()
+	for key in definitions:
+		var amount := int(stock[key]) + int(delta.get(key,0))
 		if amount < 0:
-			return "%s不足" % definitions[key]["label"]
-		if amount > capacity[key]:
-			return "%s仓位不足" % definitions[key]["label"]
-	return ""
+			issues.append("%s不足 %d" % [definitions[key]["label"],-amount])
+		elif amount > int(limits[key]):
+			issues.append("%s仓位不足 %d" % [definitions[key]["label"],amount-int(limits[key])])
+	return "、".join(issues)
 
-func transact(delta: Dictionary, reason: String, moment: float) -> bool:
-	if not problem(delta).is_empty():
+func transact(delta: Dictionary, reason: String, moment: float, new_caps: Dictionary = {}) -> bool:
+	if not problem(delta,new_caps).is_empty():
 		return false
+	if not new_caps.is_empty():
+		capacity = new_caps
 	if delta.is_empty():
 		return true
 	var applied: Dictionary = {}

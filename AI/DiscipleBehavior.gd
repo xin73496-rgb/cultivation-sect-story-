@@ -7,6 +7,12 @@ var navigation: SectNavigation
 var production: SectProduction
 var rng: RandomNumberGenerator
 var claims: Dictionary = {}
+var attempts := 0
+var assigned := 0
+var task_failures := 0
+var completed := 0
+var detours := 0
+signal task_failed(person: SectDisciple, message: String)
 
 func _init(data: SectData, structures: SectConstruction, cycles: SectProduction,
 		random: RandomNumberGenerator) -> void:
@@ -31,37 +37,40 @@ func tick(person: SectDisciple, dt: float, now: float) -> void:
 		cancel(person)
 		return
 	if person.path_generation != navigation.generation:
-		if not navigation.is_open(person.goal):
-			cancel(person)
-			return
-		if person.state == "MOVE" and not _reroute(person):
-			cancel(person)
+		if not navigation.is_open(person.goal) or (person.state == "MOVE" and not _reroute(person)):
+			_fail(person,"工作地点已不可达")
 			return
 		person.path_generation = navigation.generation
 
 	var hunger: float = person.stats["satiety"]
 	var energy: float = person.stats["energy"]
-	if person.action != "EAT" and hunger < settings["eat_below"] and _try_job(person, "EAT"):
-		return
-	if person.action not in ["REST", "EAT"] and energy < settings["rest_below"] \
-			and _try_job(person, "REST"):
-		return
+	person.need_delay = maxf(0.0,person.need_delay-dt)
+	if person.need_delay == 0.0 and (hunger < settings["eat_below"] or energy < settings["rest_below"]):
+		person.need_delay = float(settings["need_retry_seconds"])
+		if person.action != "EAT" and hunger < settings["eat_below"] and _try_job(person,"EAT"):
+			return
+		if person.action not in ["REST","EAT"] and energy < settings["rest_below"] and _try_job(person,"REST"):
+			return
 	if person.action not in ["REST", "EAT"] \
 			and (hunger < settings["critical_satiety"] or energy < settings["critical_energy"]):
 		cancel(person)
 		return
 
 	if person.state == "MOVE":
-		_move(person, dt)
-		if person.path.is_empty():
+		_move(person,dt)
+		if person.target != 0 and person.path.is_empty():
 			person.state = person.action
 			person.phase = 0.0
 		return
 
 	person.elapsed = minf(person.span, person.elapsed + dt)
 	if person.elapsed >= person.span - 0.000001:
-		production.complete(site, person, now)
-		cancel(person)
+		if production.complete(site,person,now):
+			completed += 1
+			cancel(person)
+		else:
+			var problem := production.ledger.problem(production.recipe(site))
+			_fail(person,problem if not problem.is_empty() else "任务未能完成")
 
 func _update_needs(person: SectDisciple, dt: float) -> void:
 	var needs := person.stats
@@ -87,6 +96,7 @@ func _decide(person: SectDisciple) -> void:
 	person.delay = rng.randf_range(settings["backoff_min"], settings["backoff_max"])
 
 func _try_job(person: SectDisciple, need: String) -> bool:
+	attempts += 1
 	var best: SectBuilding
 	var best_score := -INF
 	var best_priority := false
@@ -114,6 +124,9 @@ func _try_job(person: SectDisciple, need: String) -> bool:
 			if path.is_empty():
 				continue
 			var score := bias - path.size() * float(settings["distance_penalty"])
+			for neighbor in SectNavigation.DIRECTIONS:
+				if claims.has(cell+neighbor) and claims[cell+neighbor] != person.id:
+					score -= float(settings["crowd_weight"])
 			if (preferred and not best_priority) or score > best_score:
 				best = site
 				best_priority = preferred
@@ -124,6 +137,7 @@ func _try_job(person: SectDisciple, need: String) -> bool:
 	if best == null:
 		return false
 	cancel(person)
+	assigned += 1
 	claims[best_slot] = person.id
 	best.reservations[person.id] = best_slot
 	person.target = best.id
@@ -138,6 +152,15 @@ func _preference(person: SectDisciple, site: SectBuilding, activity: String) -> 
 	var score := float(site.job()["weight"]) + float(settings["challenge_bonus"][activity])
 	if site.kind == person.favor:
 		score += float(settings["preferred_bonus"])
+	var affinity := float(settings["affinity_weight"])
+	for record in [[settings["root_affinity"],person.root],[settings["role_affinity"],person.role]]:
+		if record[0].get(record[1],[]).has(site.kind):
+			score += affinity
+	var quality: String = "insight" if activity == "CULTIVATE" or site.kind in ["alchemy","herb_field"] else "physique"
+	score += float(person.stats[quality])*affinity/float(settings["max_need"])
+	for key in site.job().get("produce",{}):
+		var fill := float(production.ledger.stock[key])/maxf(1.0,production.ledger.capacity[key])
+		score += (1.0-fill)*float(settings["demand_weight"])
 	return score
 
 func _matches_priority(person: SectDisciple, site: SectBuilding, activity: String) -> bool:
@@ -160,8 +183,23 @@ func _reroute(person: SectDisciple) -> bool:
 
 func _move(person: SectDisciple, dt: float) -> void:
 	var budget := dt * float(settings["walk_tiles_per_second"])
+	var tried_detour := false
 	while budget > 0.000001 and not person.path.is_empty():
 		var next := person.path[0]
+		var other: SectDisciple = construction.agents.get(claims.get(next,0))
+		if other != null and other != person and other.state != "MOVE" and other.tile == next:
+			if person.traffic_wait == 0.0 and not tried_detour:
+				tried_detour = true
+				var bypass := navigation.route_around(person.tile,person.goal,next)
+				if not bypass.is_empty():
+					_set_path(person,bypass)
+					detours += 1
+					continue
+			person.traffic_wait += dt
+			if person.traffic_wait >= settings["traffic_timeout"]:
+				_fail(person,"通道拥挤，重新安排任务")
+			return
+		person.traffic_wait = 0.0
 		var displacement := Vector2(next) - person.position
 		var distance := displacement.length()
 		if distance > 0.000001:
@@ -177,6 +215,11 @@ func _move(person: SectDisciple, dt: float) -> void:
 		person.path.pop_front()
 		budget -= distance
 
+func _fail(person: SectDisciple, message: String) -> void:
+	task_failures += 1
+	task_failed.emit(person,message)
+	cancel(person)
+
 func cancel(person: SectDisciple) -> void:
 	if person.target != 0:
 		var site: SectBuilding = construction.buildings.get(person.target)
@@ -191,6 +234,7 @@ func cancel(person: SectDisciple) -> void:
 	person.elapsed = 0.0
 	person.span = 0.0
 	person.phase = 0.0
+	person.traffic_wait = 0.0
 	person.delay = float(settings["decision_delay"])
 
 func release_facility(site: SectBuilding) -> void:

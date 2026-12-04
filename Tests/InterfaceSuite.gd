@@ -37,6 +37,9 @@ func _click_button(key: String) -> void:
 	var control := _button(key)
 	_expect(control != null and control.is_visible_in_tree(), "visible control " + key)
 	if control != null:
+		if ui.details.scroll.is_ancestor_of(control):
+			ui.details.scroll.ensure_control_visible(control)
+			await _frames()
 		await _mouse_click(control.get_global_rect().get_center())
 
 func _mouse_click(point: Vector2) -> void:
@@ -182,25 +185,30 @@ func _run() -> void:
 			_expect(main.game.agents[1].priority == "production","priority widget updates the real actor")
 	await _click_button("Tab_settings")
 	await _click_button("Save")
+	await _click_button("SlotSave_manual_1")
 	_expect(FileAccess.file_exists(main.save_store.primary),"manual save through normal interface")
 	if site != null:
 		main.game.demolish(site.id)
+	await _click_button("Tab_settings")
 	await _click_button("Continue")
+	_expect(ui.confirmation.visible,"continue prompts for snapshot confirmation")
+	if ui.confirmation.visible:
+		ui.confirmation.get_ok_button().pressed.emit()
+	await _frames()
 	_expect(main.game.construction.by_cell(cell) != null,"continue restores full saved settlement")
 
 	await _click_button("Tab_settings")
 	await _click_button("NewGame")
 	_expect(ui.confirmation.visible,"new-game action prompts confirmation")
 	if ui.confirmation.visible:
-		ui.confirmation.hide()
-		ui.confirmation.confirmed.emit()
+		ui.confirmation.get_ok_button().pressed.emit()
 	await _frames()
 	_expect(main.game.construction.buildings.size() == 4 and main.game.ledger.stock["spirit"] == 500,
 		"confirmed new game resets starting values")
 	main.game.calendar.seconds = 119.99
 	main.game.advance(.225)
 	await _frames(6)
-	var auto: Dictionary = main.save_store.load_game()
+	var auto: Dictionary = main.save_store.load_slot(SectSave.AUTO)
 	_expect(auto.has("game") and auto["game"].calendar.day_index() == 2,"autosave on configured day boundary")
 
 	if DisplayServer.get_name() != "headless":
@@ -214,7 +222,7 @@ func _run() -> void:
 			print("LAYOUT  window=%s logical=%s map=%s" % [root.size,ui.size,ui.map_area.size])
 	for message in errors:
 		printerr(message)
-	for filename in [main.save_store.primary, main.save_store.backup, main.save_store.temporary, main.save_store.backup_temporary]:
+	for filename in [main.save_store.primary, main.save_store.backup, main.save_store.temporary, main.save_store.backup_temporary,main.save_store.slot_path(SectSave.AUTO)]:
 		if FileAccess.file_exists(filename):
 			DirAccess.remove_absolute(filename)
 	DirAccess.remove_absolute(path)

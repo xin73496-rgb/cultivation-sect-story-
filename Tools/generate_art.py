@@ -25,9 +25,11 @@ def tile(kind, index):
     im, d = rgba(64, 32)
     mask = Image.new("L", im.size)
     ImageDraw.Draw(mask).polygon([(32, 0), (63, 15), (32, 31), (0, 15)], fill=255)
-    bases = {"grass": "#68965e", "dirt": "#a48f61", "water": "#477f86",
-             "road": "#6e8d70", "rock": "#7a9a69", "tree": "#598754"}
+    bases = {"grass": "#7ba552", "dirt": "#b49b66", "water": "#40898c",
+             "road": "#6e8d70", "rock": "#83a16a", "tree": "#638f4f"}
     base = bases[kind]
+    if kind == "grass":
+        base = ("#80aa57", "#73a052", "#85a957")[index % 3]
     d.rectangle((0, 0, 63, 31), fill=shade(base, rng.randint(-5, 4)))
     for _ in range(84):
         x, y = rng.randrange(64), rng.randrange(32)
@@ -50,7 +52,7 @@ def tile(kind, index):
         for _ in range(7):
             x, y = rng.randrange(12, 53), rng.randrange(7, 25)
             d.line((x, y, x - 1, y - 2), fill="#416d47")
-            d.point((x + 1, y - 1), fill="#9ca565")
+            d.point((x + 1, y - 1), fill="#b1bd72")
         if index == 2:
             for x, y in ((21, 16), (24, 19), (42, 13), (39, 18)):
                 d.point((x, y), fill="#dcba83")
@@ -387,7 +389,7 @@ def planter(upgraded=False):
 
 def portrait_sheet(palette, style):
     coat, dark, light, trim = palette
-    rows = ("walk_0", "walk_1", "walk_2", "walk_3", "work", "cultivate", "rest", "idle")
+    rows = ("walk_0", "walk_1", "walk_2", "walk_3", "work", "cultivate", "rest", "idle", "plant", "harvest", "eat", "train")
     im, d = rgba(32*4,42*len(rows))
     for row, action in enumerate(rows):
         for frame in range(4):
@@ -398,7 +400,7 @@ def portrait_sheet(palette, style):
             front = direction < 2
             stride = (0, 2, 0, -2)[frame] if walking else 0
             bob = 1 if walking and frame in (1,3) else 0
-            sitting = action in ("cultivate","rest")
+            sitting = action in ("cultivate","rest","eat")
             lift = 4 if sitting else 0
             d.ellipse((x-8,y-1,x+9,y+4),fill=(29,47,42,108))
             d.rectangle((x-5,y-5+stride,x-2,y+stride),fill=INK)
@@ -411,7 +413,7 @@ def portrait_sheet(palette, style):
                        (x+2,y-5+bob),(x-1,y-9+bob)],fill=dark)
             d.line((x-5,y-10+bob,x+5,y-10+bob), fill=trim,width=2)
             d.line((x-4,y-18+lift+bob,x+1,y-13+bob),fill=light,width=1)
-            arm = 3 if action=="work" and frame%2 else stride
+            arm = 3 if action in ("work","plant","harvest","eat","train") and frame%2 else stride
             d.polygon([(x+4*facing,y-17+bob+lift),(x+9*facing,y-14+bob+lift-arm),
                        (x+9*facing,y-11+bob+lift-arm),(x+4*facing,y-12+bob+lift)],fill=light,outline=dark)
             d.point((x+9*facing,y-13+bob+lift-arm),fill="#e5b98e")
@@ -435,6 +437,20 @@ def portrait_sheet(palette, style):
             if action == "work":
                 d.line((x+8,y-15-arm,x+13,y-21-arm),fill="#b1ae8a",width=2)
                 d.line((x+11,y-22-arm,x+15,y-19-arm),fill="#885e49",width=2)
+            if action == "plant":
+                d.line((x+7,y-14-arm,x+12,y-3+arm),fill="#c4a472",width=2)
+                d.line((x+10,y-3+arm,x+14,y-3+arm),fill="#e6d6a1")
+                d.point((x+12,y-2),fill="#b5e776")
+            if action == "harvest":
+                d.rectangle((x+7,y-10-arm,x+13,y-6-arm),fill="#bc8748",outline=INK)
+                d.line((x+8,y-11-arm,x+12,y-11-arm),fill="#b4d977",width=2)
+            if action == "eat":
+                d.line((x+6,y-10-arm,x+12,y-10-arm),fill="#e7c78c",width=2)
+                d.point((x+10,y-14-arm-frame%2),fill="#ecebc7")
+            if action == "train":
+                d.line((x+7,y-16-arm,x+14,y-23+arm),fill="#d9d1a9",width=2)
+            if action == "idle" and frame == 2:
+                d.point((hx+3*facing,hy),fill="#8c633f")
             if action == "cultivate":
                 for shift in (-11, 11):
                     yy = y-9-frame
@@ -523,12 +539,12 @@ def landscape():
     im,d=rgba(w,h)
     for y in range(h):
         t = y/h
-        d.line((0,y,w,y),fill=(int(128-49*t),int(153-34*t),int(138-21*t),255))
+        d.line((0,y,w,y),fill=(int(150-62*t),int(175-49*t),int(145-30*t),255))
     rng=Random(1162)
     for layer in range(6):
         y_base = 89 + layer*43
         height = 49 + layer*5
-        color = [(113,144,128),(106,137,119),(93,127,111),(84,119,104),(71,105,94),(63,97,87)][layer]
+        color = [(135,161,125),(123,153,116),(108,143,106),(91,129,97),(77,117,93),(67,104,86)][layer]
         points=[]
         for x in range(0,w+8,4):
             val = max(0, sin(x*(.016+layer*.004)+layer*2.2))**1.55

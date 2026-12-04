@@ -6,6 +6,9 @@ var art: SectArt
 var offset := Vector2.ZERO
 var zoom := 1.0
 var portrait := false
+var feedback := SectMapFeedback.new()
+var focus_flash := 0.0
+var flash_where := Vector2.ZERO
 var frame := Rect2(0, 100, 994, 525)
 var hover := Vector2i(-1, -1)
 var selected := Vector2i(-1, -1)
@@ -19,7 +22,12 @@ var statics: Array[Dictionary] = []
 var ordered: Array[Dictionary] = []
 
 func configure(simulation: SectSimulation, assets: SectArt) -> void:
+	if game != null and game.map_feedback.is_connected(_flash):
+		game.map_feedback.disconnect(_flash)
 	game = simulation
+	game.map_feedback.connect(_flash)
+	feedback.notes.clear()
+	focus_flash = 0.0
 	art = assets
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	revision = -1
@@ -39,7 +47,12 @@ func resize_frame(area: Rect2, first := false, phone := false) -> void:
 func reset_camera() -> void:
 	var settings: Dictionary = game.data.game["camera"]
 	var width := (game.world.size.x + game.world.size.y) * game.projection.half_tile.x
-	zoom = float(settings["portrait_zoom"]) if portrait else minf(float(settings["zoom"]), (frame.size.x - 18.0) / width)
+	if portrait:
+		var aspect := clampf(frame.size.y/maxf(1.0,frame.size.x),1.0,1.72)
+		zoom = clampf(float(settings["portrait_zoom"])*(0.94+0.06*aspect),
+			settings["min_zoom"],settings["max_zoom"])
+	else:
+		zoom = minf(float(settings["zoom"]),(frame.size.x-18.0)/width)
 	var center := (Vector2(game.world.size) - Vector2.ONE) * 0.5
 	offset = frame.get_center() + Vector2(0, 8) - game.projection.to_world(center) * zoom
 	queue_redraw()
@@ -75,12 +88,38 @@ func zoom_by(factor: float, pivot: Vector2, translation := Vector2.ZERO) -> void
 	_limit_pan()
 	queue_redraw()
 
-func focus(cell: Vector2) -> void:
+func focus(cell: Vector2, highlight := false) -> void:
 	offset = frame.get_center() - game.projection.to_world(cell) * zoom
+	if highlight:
+		flash_where = cell
+		focus_flash = 1.25
 	queue_redraw()
 
 func build_cell() -> Vector2i:
 	return selected if preview_locked else hover
+
+func _flash(at: Vector2, text: String, kind: String) -> void:
+	if game.options["feedback"]:
+		feedback.add(at,text,kind)
+		queue_redraw()
+
+func _process(delta: float) -> void:
+	if game != null and (not feedback.notes.is_empty() or focus_flash > 0.0):
+		if game.options["feedback"]:
+			feedback.advance(delta)
+		else:
+			feedback.notes.clear()
+		focus_flash = maxf(0.0,focus_flash-delta)
+		queue_redraw()
+
+func _night_tone() -> Color:
+	var span := float(game.data.calendar["day_seconds"])
+	var time := fposmod(game.calendar.seconds,span)/span
+	var sun := sin((time-0.25)*TAU)
+	if sun < 0.0:
+		return Color(0.09,0.15,0.32,clampf(-sun*0.30,0.0,0.30))
+	var twilight := 1.0-smoothstep(0.0,0.58,sun)
+	return Color(0.96,0.64,0.33,twilight*0.11)
 
 func _draw() -> void:
 	if game == null:
@@ -92,13 +131,21 @@ func _draw() -> void:
 	draw_texture_rect(background,Rect2(screen.get_center()-backdrop*0.5,backdrop),false)
 	if revision != game.world.revision:
 		_rebuild()
-	draw_set_transform(offset, 0.0, Vector2(zoom, zoom))
+	draw_set_transform(offset,0.0,Vector2(zoom,zoom))
+	var visible := Rect2(-offset/zoom,screen.size/zoom).grow(86)
 	for entry in ground:
+		if not visible.has_point(entry["ground"]):
+			continue
 		for support in entry["support"]:
 			draw_texture(support, entry["ground"] + Vector2(0, 16))
-		draw_texture(entry["texture"], entry["ground"])
+		draw_texture(entry["texture"],entry["ground"])
+		for edge in entry["banks"]:
+			draw_colored_polygon(edge,Color(0.69,0.70,0.43,0.65))
 	_draw_selection()
-	var items := statics.duplicate()
+	var items: Array[Dictionary] = []
+	for item in statics:
+		if visible.intersects(item["box"]):
+			items.append(item)
 	for person: SectDisciple in game.agents.values():
 		items.append(_character_item(person))
 	items.sort_custom(func(left, right):
@@ -114,6 +161,11 @@ func _draw() -> void:
 			draw_texture(item["texture"], box.position)
 	_draw_preview()
 	draw_set_transform(Vector2.ZERO)
+	draw_rect(screen,_night_tone())
+	feedback.draw_on(self,offset,zoom,game.projection,frame,portrait)
+	if focus_flash > 0.0:
+		var where := to_canvas(flash_where) + Vector2(0,-14.0*zoom)
+		draw_arc(where,20.0+(1.25-focus_flash)*9.0,0,TAU,24,Color(1.0,0.84,0.37,focus_flash/1.25),2.0)
 
 func _rebuild() -> void:
 	ground.clear()
@@ -134,7 +186,8 @@ func _rebuild() -> void:
 			if building != null and building.kind == "road":
 				texture = _building_texture(building.kind, building.level)
 			ground.append({"ground": center - game.projection.half_tile,
-				"texture": texture, "support": supports, "depth": center.y})
+				"texture": texture, "support": supports, "depth": center.y,
+				"banks": _banks(cell,center) if kind == "water" else []})
 			if kind == "tree" or kind == "rock":
 				var path := "Terrain/%s_%d" % ["canopy" if kind == "tree" else "boulder", variation]
 				var landmark := art.texture(path)
@@ -153,6 +206,19 @@ func _rebuild() -> void:
 				"type": "building", "box": box, "texture": sprite})
 	revision = game.world.revision
 
+func _banks(cell: Vector2i, center: Vector2) -> Array[PackedVector2Array]:
+	var edges: Array[PackedVector2Array] = []
+	var diamond := game.projection.diamond(center)
+	var neighbors := [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]
+	for index in range(neighbors.size()):
+		var adjacent: Vector2i = cell+neighbors[index]
+		if game.world.terrain(adjacent) in ["","water"]:
+			continue
+		var start := diamond[index]
+		var end := diamond[(index+1)%4]
+		edges.append(PackedVector2Array([start,end,end.lerp(center,0.14),start.lerp(center,0.14)]))
+	return edges
+
 func _building_texture(kind: String, level: int) -> Texture2D:
 	if kind in ["road", "lantern", "planter"] and level > 1:
 		return art.texture("Buildings/" + kind + "_2")
@@ -169,13 +235,27 @@ func _character_item(person: SectDisciple) -> Dictionary:
 	var row := 7
 	match person.state:
 		"MOVE": row = person.direction
-		"WORK", "TRAIN", "EAT": row = 4
+		"WORK":
+			var site: SectBuilding = game.construction.buildings.get(person.target)
+			row = 4
+			if site != null and site.kind == "herb_field":
+				row = 9 if person.progress() > 0.82 else 8
+			elif site != null and site.kind in ["lumberyard","quarry"]:
+				row = 9
+		"EAT": row = 10
+		"TRAIN": row = 11
 		"CULTIVATE": row = 5
 		"REST": row = 6
 	var interval := float(game.data.behavior["walk_frame_seconds"])
 	var animation := int(person.phase / (interval if person.state == "MOVE" else interval * 2.0)) % 4
 	if person.state == "IDLE":
-		animation = 0
+		animation = int(person.phase*2.0+person.id)%4
+	if person.state == "MOVE":
+		for other: SectDisciple in game.agents.values():
+			if other.id != person.id and other.position.distance_squared_to(location) < 0.32:
+				var side := 1.0 if person.direction in [0,3] else -1.0
+				center.x += side*(4.0+float(person.id%2)*2.0)
+				break
 	return {"grid": Rect2(location - Vector2(0.10,0.10), Vector2(0.20,0.20)),
 		"depth": center.y, "tie": 10000 + person.id, "id": person.id, "type": "person",
 		"box": Rect2(center - Vector2(16,35), Vector2(32,42)),

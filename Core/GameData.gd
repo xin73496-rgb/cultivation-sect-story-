@@ -4,6 +4,7 @@ extends RefCounted
 
 var game: Dictionary
 var buildings: Dictionary
+var legacy_costs: Dictionary
 var world: Dictionary
 var calendar: Dictionary
 var behavior: Dictionary
@@ -12,6 +13,7 @@ var resources: Dictionary
 func _init() -> void:
 	game = _load("res://Data/game.json")
 	buildings = _load("res://Data/buildings.json")
+	legacy_costs = _load("res://Data/v011_costs.json")
 	world = game["world"]
 	calendar = game["calendar"]
 	behavior = game["behavior"]

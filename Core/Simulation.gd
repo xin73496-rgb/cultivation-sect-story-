@@ -5,6 +5,7 @@ extends RefCounted
 signal settlement_changed
 signal day_started(day: int)
 signal activity(message: String)
+signal map_feedback(location: Vector2, text: String, kind: String)
 
 var data: SectData
 var world: SectWorld
@@ -12,6 +13,7 @@ var projection: SectIso
 var navigation: SectNavigation
 var calendar: SectCalendar
 var ledger: SectLedger
+var market: SectMarket
 var construction: SectConstruction
 var production: SectProduction
 var behavior: SectBehavior
@@ -20,17 +22,23 @@ var rng := RandomNumberGenerator.new()
 var next_disciple_id := 1
 var sect_name: String
 var sect_level: int
+var options: Dictionary
+var event_state: Dictionary = {}
 
 func _init(definitions: SectData) -> void:
 	data = definitions
+	options = data.game["presentation"].duplicate(true)
 	world = SectWorld.new(data)
 	projection = SectIso.new(data.cell(data.world["tile"]))
 	navigation = SectNavigation.new(world, projection)
 	calendar = SectCalendar.new(data)
 	ledger = SectLedger.new(data)
+	market = SectMarket.new(data,ledger)
 	construction = SectConstruction.new(data, world, navigation, ledger, agents)
 	production = SectProduction.new(ledger, data)
-	behavior = SectBehavior.new(data, construction, production, rng)
+	behavior = SectBehavior.new(data,construction,production,rng)
+	production.settled.connect(_work_feedback)
+	behavior.task_failed.connect(_task_feedback)
 
 func start_new() -> void:
 	var start: Dictionary = data.game["initial"]
@@ -79,24 +87,28 @@ func build(kind: String, at: Vector2i) -> SectBuilding:
 	if placed != null:
 		settlement_changed.emit()
 		activity.emit("%s已建成" % placed.definition["name"])
+		map_feedback.emit(Vector2(placed.area.get_center()),"建成","building")
 	return placed
 
-func upgrade(id: int) -> bool:
+func upgrade(id: int, expected_level := -1) -> bool:
 	var site: SectBuilding = construction.buildings.get(id)
-	if not construction.upgrade(site, calendar.seconds):
+	if not construction.upgrade(site,calendar.seconds,expected_level):
 		return false
 	if site.kind == "hall":
 		sect_level = site.level
 	settlement_changed.emit()
-	activity.emit("%s升至 %d 阶" % [site.definition["name"], site.level])
+	activity.emit("%s升至 %d 阶" % [site.definition["name"],site.level])
+	map_feedback.emit(Vector2(site.area.get_center()),"升至 %d 阶" % site.level,"building")
 	return true
 
 func demolish(id: int) -> bool:
 	var site: SectBuilding = construction.buildings.get(id)
-	if not construction.demolish(site, behavior.release_facility):
+	var returned := construction.refund(site)
+	if not construction.demolish(site,behavior.release_facility,calendar.seconds):
 		return false
 	settlement_changed.emit()
-	activity.emit("已拆除" + site.definition["name"])
+	var details := " · " + describe_resources(returned,true) if not returned.is_empty() else ""
+	activity.emit("已拆除" + site.definition["name"] + details)
 	return true
 
 func expand_map(size: Vector2i) -> bool:
@@ -106,14 +118,44 @@ func expand_map(size: Vector2i) -> bool:
 	settlement_changed.emit()
 	return true
 
-func trade(action: String) -> bool:
-	if not data.game["market"].has(action):
+func trade(action: String, lots := 1) -> bool:
+	if not market.settle(action,lots,calendar.seconds):
 		return false
-	var deal: Dictionary = data.game["market"][action]
-	if not ledger.transact(deal["delta"], deal["label"], calendar.seconds):
-		return false
-	activity.emit("%s成功" % deal["label"])
+	activity.emit("%s × %d · %s" % [market.deals[action]["label"],lots,
+		describe_resources(market.quote(action,lots),true)])
 	return true
+
+func describe_resources(change: Dictionary, signed_values := false) -> String:
+	var labels := PackedStringArray()
+	for key in data.resources:
+		if change.has(key):
+			var count := int(change[key])
+			labels.append("%s %s" % [data.resources[key]["label"],("%+d" % count) if signed_values else str(absi(count))])
+	return " · ".join(labels)
+
+func _task_feedback(worker: SectDisciple, message: String) -> void:
+	map_feedback.emit(worker.position,message,"failure")
+
+func _work_feedback(worker: SectDisciple, changes: Dictionary, previous_cultivation: float) -> void:
+	for key in changes:
+		if int(changes[key]) > 0:
+			map_feedback.emit(worker.position,"+%d %s" % [changes[key],data.resources[key]["label"]],"production")
+	var before := rank_index(previous_cultivation)
+	var after := rank_index(float(worker.stats["cultivation"]))
+	if after != before:
+		var title: String = data.behavior["ranks"][after]["label"]
+		activity.emit("%s晋升%s" % [worker.name,title])
+		map_feedback.emit(worker.position,title,"rank")
+
+func task_label(person: SectDisciple) -> String:
+	var site: SectBuilding = construction.buildings.get(person.target)
+	if site == null:
+		return SectDisciple.LABELS[person.state]
+	if person.state == "MOVE":
+		return "返回居所" if person.action == "REST" else "前往" + site.definition["name"]
+	if site.kind == "herb_field":
+		return "收获" if person.progress() > 0.82 else "种植"
+	return site.job()["name"]
 
 func valid_priority(priority: String) -> bool:
 	if data.behavior["priority_labels"].has(priority):
@@ -133,11 +175,27 @@ func set_priority(id: int, priority: String) -> bool:
 			behavior.cancel(person)
 	return true
 
+func rank_index(cultivation: float) -> int:
+	var ranks: Array = data.behavior["ranks"]
+	for index in range(ranks.size()-1,-1,-1):
+		if cultivation >= ranks[index]["min"]:
+			return index
+	return 0
+
 func rank_label(person: SectDisciple) -> String:
-	var result := ""
-	for rank in data.behavior["ranks"]:
-		if person.stats["cultivation"] >= rank["min"]:
-			result = rank["label"]
+	return data.behavior["ranks"][rank_index(float(person.stats["cultivation"]))]["label"]
+
+func cultivation_progress(person: SectDisciple) -> Dictionary:
+	var value := float(person.stats["cultivation"])
+	var ranks: Array = data.behavior["ranks"]
+	var index := rank_index(value)
+	var result := {"rank": ranks[index]["label"], "value": value, "next": "", "goal": value, "ratio": 1.0}
+	if index+1 < ranks.size():
+		var next: Dictionary = ranks[index+1]
+		var floor_value := float(ranks[index]["min"])
+		result["next"] = next["label"]
+		result["goal"] = float(next["min"])
+		result["ratio"] = clampf((value-floor_value)/(float(next["min"])-floor_value),0.0,1.0)
 	return result
 
 func snapshot() -> Dictionary:
@@ -148,10 +206,17 @@ func snapshot() -> Dictionary:
 		"world": world.snapshot(), "construction": construction.snapshot(),
 		"agents": people, "ledger": ledger.snapshot(), "calendar": calendar.snapshot(),
 		"next_disciple_id": next_disciple_id, "sect_name": sect_name, "sect_level": sect_level,
-		"rng_seed": str(rng.seed), "rng_state": str(rng.state)
+		"rng_seed": str(rng.seed), "rng_state": str(rng.state),
+		"options": options.duplicate(true), "event_state": event_state.duplicate(true)
 	}
 
-func restore(record: Dictionary) -> bool:
+func restore(record: Dictionary, legacy := false) -> bool:
+	if not legacy:
+		if not record.get("options") is Dictionary or not record["options"].get("feedback") is bool \
+				or not record.get("event_state") is Dictionary:
+			return false
+		options = record["options"].duplicate(true)
+		event_state = record["event_state"].duplicate(true)
 	for key in ["world", "construction", "ledger", "calendar"]:
 		if not record.get(key) is Dictionary:
 			return false
@@ -162,7 +227,7 @@ func restore(record: Dictionary) -> bool:
 			or not SectDisciple.numbers([record.get("next_disciple_id"), record.get("sect_level")], 2) \
 			or not record.get("agents") is Array:
 		return false
-	if not world.restore(record["world"]) or not construction.restore(record["construction"]) \
+	if not world.restore(record["world"]) or not construction.restore(record["construction"],legacy) \
 			or not ledger.restore(record["ledger"], ledger.capacities(construction.storage_levels())) \
 			or not calendar.restore(record["calendar"]):
 		return false

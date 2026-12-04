@@ -65,6 +65,7 @@ func setup(graphics: SectArt, world_view: SectWorldView, config: SectData, portr
 	confirmation.title = "宗门管理"
 	confirmation.theme = style.theme
 	confirmation.exclusive = true
+	confirmation.dialog_autowrap = true
 	confirmation.ok_button_text = "确认"
 	confirmation.cancel_button_text = "取消"
 	confirmation.confirmed.connect(_confirmed)

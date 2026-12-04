@@ -62,6 +62,10 @@ func _tap(point: Vector2) -> void:
 	await _press(0,point,false)
 
 func _tap_button(key: String) -> void:
+	var control := _find(key)
+	if control != null and hud.details.scroll.is_ancestor_of(control):
+		hud.details.scroll.ensure_control_visible(control)
+		await _frames()
 	await _tap(_button_point(key))
 
 func _capture(name: String) -> void:
@@ -92,6 +96,7 @@ func _run() -> void:
 	await _test_layout_ratios()
 	await _test_construction()
 	await _test_detail_pages()
+	await _test_v012_controls()
 	await _test_rotation()
 	for message in errors:
 		printerr(message)
@@ -318,3 +323,62 @@ func _test_rotation() -> void:
 	await _frames(14)
 	_check(hud.is_portrait and root.content_scale_size == Vector2i(720,1280) \
 		and hud.map_area.size.x >= 700.0,"rotation back restores portrait navigation and viewport")
+
+
+func _test_v012_controls() -> void:
+	var field: SectBuilding = main.game.construction.by_cell(Vector2i(12,7))
+	_check(field != null,"field exists for upgrade preview")
+	if field != null:
+		view.focus(Vector2(field.origin))
+		await _frames()
+		await _tap(_pick_point("building",field.id))
+		var quote := _find("UpgradePreview") as Label
+		_check(quote != null and quote.text.contains("2 → 3") and quote.text.contains("灵药 +4 → 灵药 +5"),
+			"upgrade preview shows before and after production and capacity")
+		await _tap_button("Demolish")
+		_check(hud.confirmation.visible and hud.confirmation.dialog_text.contains("木材 +11"),
+			"demolition dialog lists actual return")
+		if hud.confirmation.visible:
+			hud.confirmation.get_cancel_button().pressed.emit()
+		await _frames()
+		_check(main.game.construction.buildings.has(field.id),"cancel demolition preserves facility")
+		await _tap_button("CloseDrawer")
+
+	var spot := view.frame.get_center()
+	var selection := view.selected
+	await _press(0,spot,true)
+	await create_timer(0.62).timeout
+	await _press(0,spot,false)
+	_check(view.selected == selection and hud.notification.visible,"long press inspects terrain without selecting")
+
+	await _tap_button("PhoneTab_menu")
+	await _tap_button("More_settings")
+	await _tap_button("Save")
+	_check(hud.details.page == "saves", "settings opens the five-slot interface")
+	await _tap_button("SlotSave_manual_1")
+	var spirit: int = main.game.ledger.stock["spirit"]
+	var herbs: int = main.game.ledger.stock["herb"]
+	_check(FileAccess.file_exists(main.save_store.primary),"phone writes manual slot")
+	await _capture("04-存档槽位")
+	await _tap_button("PhoneTab_market")
+	await _tap_button("LotsPlus_sell_herb")
+	await _tap_button("Deal_sell_herb")
+	_check(main.game.ledger.stock["spirit"] == spirit+40 and main.game.ledger.stock["herb"] == herbs-10,
+		"phone batch quantity updates the actual stocks")
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_check(FileAccess.file_exists(main.save_store.slot_path(SectSave.AUTO)),"lifecycle event creates automatic snapshot")
+	await _tap_button("PhoneTab_menu")
+	await _tap_button("More_settings")
+	await _tap_button("Save")
+	await _tap_button("SlotLoad_manual_1")
+	_check(hud.confirmation.visible,"manual slot prompts before reading")
+	if hud.confirmation.visible:
+		hud.confirmation.get_ok_button().pressed.emit()
+	await _frames(6)
+	_check(main.game.ledger.stock["spirit"] == spirit and main.game.ledger.stock["herb"] == herbs 		and hud.phone.resources["spirit"].text == str(spirit),"manual restore refreshes actual resource bar after lifecycle autosave")
+	await _tap_button("CloseDrawer")
+	for id in main.save_store.slots():
+		var path := main.save_store.slot_path(id) as String
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(main.save_store.directory)

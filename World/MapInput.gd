@@ -2,6 +2,7 @@ class_name SectMapInput
 extends Node
 
 signal tapped(point: Vector2)
+signal long_pressed(point: Vector2)
 signal pointed(cell: Vector2i)
 
 var view: SectWorldView
@@ -10,6 +11,7 @@ var touches: Dictionary = {}
 var held_fingers: Dictionary = {}
 var discarded: Dictionary = {}
 var touch_start := Vector2.ZERO
+var touch_start_ms := 0
 var touch_moved := false
 var block_confirmation := false
 var first_finger := -1
@@ -85,6 +87,7 @@ func _touch(event: InputEventScreenTouch) -> void:
 			if held_fingers.size() != 1 or not accepts.call(event.position):
 				return
 			touch_start = event.position
+			touch_start_ms = Time.get_ticks_msec()
 			touch_moved = false
 		else:
 			# A second finger belongs to the current map gesture even over a control.
@@ -104,7 +107,11 @@ func _touch(event: InputEventScreenTouch) -> void:
 	get_viewport().set_input_as_handled()
 	if touches.is_empty() and not touch_moved and not event.canceled \
 			and touch_start.distance_to(event.position) <= _slop():
-		_tap(event.position)
+		var ms := Time.get_ticks_msec()-touch_start_ms
+		if ms >= int(view.game.data.game["camera"]["long_press_ms"]) and accepts.call(event.position):
+			long_pressed.emit(event.position)
+		else:
+			_tap(event.position)
 
 func _emulated_mouse(event: InputEventMouse) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:

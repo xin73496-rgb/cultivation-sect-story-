@@ -40,7 +40,10 @@
     "herb": {"label": "灵药", "capacity": 100, "warehouse_bonus": 120},
     "pill": {"label": "丹药", "capacity": 60, "warehouse_bonus": 80}
   },
-  "economy": {"journal_limit": 96},
+  "economy": {
+    "journal_limit": 96,
+    "demolition": {"base": 0.50, "road_and_decoration": 0.80, "upgrades": 0.50, "spirit": 0.30}
+  },
   "market": {
     "sell_herb": {"label": "出售灵药", "icon": "herb", "delta": {"herb": -5, "spirit": 20}},
     "sell_pill": {"label": "出售丹药", "icon": "pill", "delta": {"pill": -2, "spirit": 40}},
@@ -54,6 +57,11 @@
     "backoff_min": 0.85, "backoff_max": 1.55, "walk_frame_seconds": 0.135,
     "effect_insight_scale": 0.02, "effect_level_scale": 0.25,
     "preferred_bonus": 18.0, "distance_penalty": 0.9,
+    "need_retry_seconds": 0.35, "traffic_timeout": 1.8,
+    "root_affinity": {"木灵根": ["herb_field","lumberyard"], "土灵根": ["quarry"],
+      "火灵根": ["alchemy","training"], "水灵根": ["alchemy","formation"], "风灵根": ["training","lumberyard"]},
+    "role_affinity": {"药师": ["herb_field"], "丹师": ["alchemy"], "庶务": ["quarry","lumberyard"], "武修": ["training"]},
+    "affinity_weight": 0.38, "demand_weight": 0.70, "crowd_weight": 0.32,
     "challenge_bonus": {"WORK": 8.0, "TRAIN": 6.0, "CULTIVATE": 2.0},
     "priority_labels": {"auto": "自动安排", "production": "生产优先", "cultivation": "修炼优先", "training": "训练优先"},
     "ranks": [
@@ -61,6 +69,7 @@
       {"min": 145, "label": "凝气中阶"}, {"min": 380, "label": "凝气圆满"}
     ]
   },
-  "camera": {"zoom": 0.64, "portrait_zoom": 0.90, "min_zoom": 0.37, "max_zoom": 2.05, "zoom_step": 1.18, "drag_slop": 8.0},
-  "save": {"version": 1}
+  "camera": {"zoom": 0.64, "portrait_zoom": 1.10, "min_zoom": 0.37, "max_zoom": 2.05, "zoom_step": 1.18, "drag_slop": 8.0, "long_press_ms": 550},
+  "presentation": {"feedback": true},
+  "save": {"version": 2}
 }

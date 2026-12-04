@@ -1,0 +1,152 @@
+{
+  "hall": {
+    "cost": {
+      "wood": 80,
+      "stone": 85,
+      "spirit": 150
+    },
+    "upgrade": {
+      "wood": 30,
+      "stone": 40,
+      "spirit": 120
+    }
+  },
+  "dorm": {
+    "cost": {
+      "wood": 30,
+      "stone": 18,
+      "spirit": 35
+    },
+    "upgrade": {
+      "wood": 18,
+      "stone": 12,
+      "spirit": 40
+    }
+  },
+  "herb_field": {
+    "cost": {
+      "wood": 22,
+      "stone": 12,
+      "spirit": 45
+    },
+    "upgrade": {
+      "wood": 14,
+      "stone": 10,
+      "spirit": 35
+    }
+  },
+  "alchemy": {
+    "cost": {
+      "wood": 28,
+      "stone": 25,
+      "spirit": 75
+    },
+    "upgrade": {
+      "wood": 20,
+      "stone": 18,
+      "spirit": 55
+    }
+  },
+  "training": {
+    "cost": {
+      "wood": 30,
+      "stone": 28,
+      "spirit": 65
+    },
+    "upgrade": {
+      "wood": 20,
+      "stone": 18,
+      "spirit": 50
+    }
+  },
+  "canteen": {
+    "cost": {
+      "wood": 24,
+      "stone": 18,
+      "spirit": 35
+    },
+    "upgrade": {
+      "wood": 16,
+      "stone": 14,
+      "spirit": 40
+    }
+  },
+  "warehouse": {
+    "cost": {
+      "wood": 26,
+      "stone": 22,
+      "spirit": 42
+    },
+    "upgrade": {
+      "wood": 18,
+      "stone": 15,
+      "spirit": 38
+    }
+  },
+  "lumberyard": {
+    "cost": {
+      "wood": 15,
+      "stone": 16,
+      "spirit": 45
+    },
+    "upgrade": {
+      "wood": 18,
+      "stone": 10,
+      "spirit": 40
+    }
+  },
+  "quarry": {
+    "cost": {
+      "wood": 20,
+      "stone": 10,
+      "spirit": 45
+    },
+    "upgrade": {
+      "wood": 14,
+      "stone": 14,
+      "spirit": 40
+    }
+  },
+  "formation": {
+    "cost": {
+      "wood": 26,
+      "stone": 42,
+      "spirit": 100,
+      "herb": 10
+    },
+    "upgrade": {
+      "wood": 15,
+      "stone": 28,
+      "spirit": 65,
+      "herb": 5
+    }
+  },
+  "road": {
+    "cost": {
+      "stone": 2
+    },
+    "upgrade": {
+      "stone": 2
+    }
+  },
+  "lantern": {
+    "cost": {
+      "stone": 4,
+      "wood": 2
+    },
+    "upgrade": {
+      "stone": 3,
+      "spirit": 6
+    }
+  },
+  "planter": {
+    "cost": {
+      "stone": 3,
+      "herb": 1
+    },
+    "upgrade": {
+      "stone": 3,
+      "herb": 2
+    }
+  }
+}

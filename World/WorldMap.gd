@@ -61,15 +61,20 @@ func generate(rng: RandomNumberGenerator) -> void:
 	revision += 1
 
 func can_fit(area: Rect2i) -> bool:
+	return fit_problem(area).is_empty()
+
+func fit_problem(area: Rect2i) -> String:
 	if not bounds().encloses(area):
-		return false
-	for y in range(area.position.y, area.end.y):
-		for x in range(area.position.x, area.end.x):
-			var at := Vector2i(x, y)
-			var kind := terrain(at)
-			if occupied.has(at) or not data.world["buildable"].has(kind):
-				return false
-	return true
+		return "占地越过地图边界"
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			var cell := Vector2i(x,y)
+			if occupied.has(cell):
+				return "占地与已有建筑或道路重叠"
+			var kind := terrain(cell)
+			if not data.world["buildable"].has(kind):
+				return "%s不可施工" % {"water":"水域","rock":"岩石","tree":"树木","road":"青石路"}.get(kind,"此地形")
+	return ""
 
 func mark(area: Rect2i, building_id: int) -> void:
 	for y in range(area.position.y, area.end.y):

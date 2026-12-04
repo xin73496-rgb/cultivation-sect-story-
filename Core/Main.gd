@@ -12,10 +12,11 @@ var save_status := "尚未手动存档"
 var previous_speed := 1
 var closing := false
 var rotation_preview := false
+var recovery_required := false
 
 func _portrait_layout() -> bool:
 	var pixels := get_window().size
-	return OS.has_feature("android") or (rotation_preview and pixels.y > pixels.x)
+	return OS.has_feature("android") or ((rotation_preview or OS.has_feature("web")) and pixels.y > pixels.x)
 
 func _update_display() -> void:
 	var portrait := _portrait_layout()
@@ -43,19 +44,27 @@ func _ready() -> void:
 	input.view = view
 	input.accepts = hud.accepts_map
 	input.tapped.connect(_map_tap)
+	input.long_pressed.connect(_map_long_press)
 	input.pointed.connect(_pointer)
 	add_child(input)
 	hud.map_interrupted.connect(input.cancel_gesture)
 	get_window().size_changed.connect(_update_display,CONNECT_DEFERRED)
-	var saved := save_store.load_game()
+	hud.details.save_store = save_store
+	var saved := save_store.load_recent()
 	if saved.has("game"):
 		_bind_game(saved["game"])
 		save_status = saved["message"]
+		var warnings: PackedStringArray = saved["warnings"]
+		if not warnings.is_empty():
+			save_status += "。%s" % "；".join(warnings)
 		hud.toast(save_status)
 	else:
+		recovery_required = saved.get("requires_choice",false)
 		_start_new()
-		if saved["message"] != "暂无存档":
-			save_status = saved["message"]
+		if recovery_required:
+			game.calendar.change_speed(0)
+			save_status = saved["message"] + "，请选择恢复备份或确认新建"
+			hud.open_page("saves")
 			hud.toast(save_status)
 	hud.details.save_status = save_status
 
@@ -81,12 +90,12 @@ func _start_new() -> void:
 	_bind_game(simulation)
 
 func _process(delta: float) -> void:
-	if game == null:
+	if game == null or recovery_required:
 		return
 	game.advance(delta)
 	if save_pending:
 		save_pending = false
-		_save(true)
+		_save(SectSave.AUTO)
 	if game.calendar.speed > 0:
 		view.queue_redraw()
 
@@ -94,17 +103,48 @@ func _day_started(day: int) -> void:
 	if day % int(data.calendar["autosave_days"]) == 0:
 		save_pending = true
 
-func _save(automatic: bool) -> void:
-	var problem := save_store.write(game)
+func _save(id: String) -> void:
+	if recovery_required:
+		return
+	var problem := save_store.write(game,id)
 	if problem.is_empty():
-		save_status = "%s成功   %s %s" % ["自动存档" if automatic else "手动存档",
-			game.calendar.label(),game.calendar.hour_label()]
+		save_status = "%s成功   %s %s" % [SectSave.NAMES[id],game.calendar.label(),game.calendar.hour_label()]
 	else:
 		save_status = problem
 	hud.details.save_status = save_status
-	if not automatic or not problem.is_empty():
+	if id != SectSave.AUTO:
+		hud.open_page("saves")
+	if id != SectSave.AUTO or not problem.is_empty():
 		hud.toast(save_status)
 	hud.refresh()
+
+func _request_load(saved: Dictionary) -> void:
+	if not saved.has("game"):
+		save_status = saved["message"]
+		hud.details.save_status = save_status
+		hud.open_page("saves")
+		hud.toast(save_status)
+		return
+	var id: String = saved["slot"]
+	var candidate: SectSimulation = saved["game"]
+	var title := "恢复备份" if id == SectSave.BACKUP else "读取存档"
+	hud.ask(title,"%s · %s\n%s %s\n确认以这份进度继续游戏？" % [SectSave.NAMES[id],
+		candidate.sect_name,candidate.calendar.label(),candidate.calendar.hour_label()],
+		"load_slot",[id,saved["written"]])
+
+func _load_slot(request: Array) -> void:
+	var saved := save_store.load_slot(request[0])
+	if not saved.has("game") or saved["written"] != request[1]:
+		hud.toast("该槽位已变更或不可读取，请重新选择")
+		hud.open_page("saves")
+		return
+	recovery_required = false
+	_bind_game(saved["game"])
+	save_status = saved["message"]
+	hud.details.save_status = save_status
+	hud.open_page("saves")
+	hud.toast(save_status)
+
 
 func _notification(what: int) -> void:
 	if game == null or closing:
@@ -119,11 +159,11 @@ func _notification(what: int) -> void:
 			return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		closing = true
-		_save(true)
+		_save(SectSave.AUTO)
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		input.reset_gesture()
-		_save(true)
+		_save(SectSave.AUTO)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -148,6 +188,14 @@ func _pointer(cell: Vector2i) -> void:
 	view.queue_redraw()
 	if not view.preview_kind.is_empty():
 		hud.details.refresh()
+
+func _map_long_press(point: Vector2) -> void:
+	var cell := view.cell_at(point)
+	if game.world.bounds().has_point(cell):
+		var facility := game.construction.by_cell(cell)
+		var land := {"grass":"草地","dirt":"泥地","road":"青石路","water":"水域","tree":"林地","rock":"岩石"}
+		var name: String = facility.definition["name"] if facility != null else land[game.world.terrain(cell)]
+		hud.toast("%02d，%02d · %s" % [cell.x+1,cell.y+1,name])
 
 func _map_tap(point: Vector2) -> void:
 	var cell := view.cell_at(point)
@@ -194,6 +242,9 @@ func _open_person(id: int) -> void:
 	view.queue_redraw()
 
 func _command(action: String, value: Variant) -> void:
+	if recovery_required and action not in ["page","continue","ask_load","load_slot","ask_new","new","close_drawer","toggle_activity","home","zoom_in","zoom_out"]:
+		hud.toast("请先从存档管理恢复或确认新建")
+		return
 	match action:
 		"page":
 			_leave_preview()
@@ -238,26 +289,43 @@ func _command(action: String, value: Variant) -> void:
 			var person: SectDisciple = game.agents.get(value)
 			if person != null:
 				hud.close_drawer()
-				view.focus(person.position)
+				view.focus(person.position,true)
 		"priority":
 			if game.set_priority(value[0],value[1]):
 				hud.toast("已更新弟子的工作优先级")
 		"upgrade":
-			if game.upgrade(int(value)):
-				_open_building(int(value))
+			if game.upgrade(value[0],value[1]):
+				_open_building(value[0])
+			else:
+				hud.toast(game.construction.upgrade_problem(game.construction.buildings.get(value[0]),value[1]))
 		"ask_demolish":
 			var site: SectBuilding = game.construction.buildings.get(value)
 			if site != null:
-				hud.ask("拆除"+site.definition["name"],"确认拆除这座设施？正在进行的工作将取消。","demolish",value)
+				var workers := PackedStringArray()
+				for id in site.reservations:
+					var person: SectDisciple = game.agents[id]
+					workers.append(person.name + " · " + game.task_label(person))
+				var refund := game.describe_resources(game.construction.refund(site),true)
+				var impact := "释放地块并重新分配任务"
+				if site.definition.get("storage",false):
+					impact += "，仓储容量下降"
+				hud.ask("拆除" + site.definition["name"],"%d 阶 · 返还 %s\n%s\n%s" % [
+					site.level,refund if not refund.is_empty() else "0",
+					"当前无任务" if workers.is_empty() else "当前  " + "、".join(workers),impact],"demolish",value)
 		"demolish":
 			if game.demolish(int(value)):
 				view.chosen_building = 0
 				hud.open_page("sect")
 			else:
 				hud.toast(game.construction.demolition_problem(game.construction.buildings.get(value)))
+		"market_quantity":
+			var current: Array = value[1]
+			var cap := game.market.max_lots(value[0])
+			current[0] = maxi(1,cap) if value[2] == 0 else clampi(current[0]+value[2],1,maxi(1,cap))
 		"trade":
-			if not game.trade(value):
-				hud.toast(game.ledger.problem(data.game["market"][value]["delta"]))
+			var lots: int = value[1][0]
+			if not game.trade(value[0],lots):
+				hud.toast(game.market.problem(value[0],lots))
 		"speed":
 			var speed := int(value)
 			if game.calendar.change_speed(speed) and speed > 0:
@@ -268,18 +336,28 @@ func _command(action: String, value: Variant) -> void:
 		"home":
 			view.reset_camera()
 		"save":
-			_save(false)
+			hud.open_page("saves")
+		"ask_save":
+			var id: String = value
+			if save_store.load_slot(id)["message"] == SectSave.NO_SAVE:
+				_save(id)
+			else:
+				hud.ask("覆盖存档","用当前进度覆盖%s？原有有效快照将进入备份槽。" % SectSave.NAMES[id],
+					"save_slot",id)
+		"save_slot":
+			_save(value)
 		"continue":
-			var saved := save_store.load_game()
-			if saved.has("game"):
-				_bind_game(saved["game"])
-				hud.open_page("settings")
-			save_status = saved["message"]
-			hud.details.save_status = save_status
-			hud.toast(save_status)
+			_request_load(save_store.load_recent())
+		"ask_load":
+			_request_load(save_store.load_slot(value))
+		"load_slot":
+			_load_slot(value)
+		"feedback":
+			game.options["feedback"] = bool(value)
 		"ask_new":
-			hud.ask("新建游戏","开辟新的宗门？新进度将在下次存档时写入主档。","new")
+			hud.ask("新建游戏","开辟新的宗门？后续自动存档会写入自动槽。","new")
 		"new":
+			recovery_required = false
 			_start_new()
 			save_status = "新宗门尚未存档"
 			hud.details.save_status = save_status

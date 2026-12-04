@@ -1,74 +1,74 @@
 {
   "hall": {
-    "name": "宗门大殿", "size": [3, 3], "category": "宗门", "description": "云栖祖殿。可在此修炼，升阶后同步提高宗门等级。",
+    "name": "宗门大殿", "size": [3, 3], "category": "宗门核心", "description": "云栖祖殿。可在此修炼，升阶后同步提高宗门等级。",
     "cost": {"wood": 80, "stone": 85, "spirit": 150}, "upgrade": {"wood": 30, "stone": 40, "spirit": 120}, "max_level": 5,
     "unique": true, "minimum_count": 1, "walkable": false,
     "work": {"state": "CULTIVATE", "name": "参悟", "slots": 3, "extra_slots": 1, "seconds": 8.0, "effects": {"cultivation": 4, "mood": 2}, "weight": 12.0}
   },
   "dorm": {
-    "name": "弟子居所", "size": [2, 2], "category": "民生", "description": "清静通风的起居处。弟子体力不足时会预约床位。",
+    "name": "弟子居所", "size": [2, 2], "category": "生活设施", "description": "清静通风的起居处。弟子体力不足时会预约床位。",
     "cost": {"wood": 30, "stone": 18, "spirit": 35}, "upgrade": {"wood": 18, "stone": 12, "spirit": 40}, "max_level": 5,
     "minimum_count": 1, "walkable": false,
     "work": {"state": "REST", "name": "休息", "slots": 3, "extra_slots": 1, "seconds": 6.0, "effects": {"energy": 62, "mood": 3}, "weight": 0.0}
   },
   "herb_field": {
-    "name": "灵药田", "size": [2, 2], "category": "生产", "description": "弟子照料药畦，成熟后采收灵药。初期开拓的主要收入来源。",
+    "name": "灵药田", "size": [2, 2], "category": "资源生产", "description": "弟子照料药畦，成熟后采收灵药。初期开拓的主要收入来源。",
     "cost": {"wood": 22, "stone": 12, "spirit": 45}, "upgrade": {"wood": 14, "stone": 10, "spirit": 35}, "max_level": 5,
     "walkable": false,
     "work": {"state": "WORK", "name": "种采", "slots": 2, "extra_slots": 1, "seconds": 7.2, "produce": {"herb": 4}, "weight": 26.0}
   },
   "alchemy": {
-    "name": "炼丹房", "size": [2, 2], "category": "生产", "description": "丹师看火成丹。每炉消耗 4 灵药。",
+    "name": "炼丹房", "size": [2, 2], "category": "资源生产", "description": "丹师看火成丹。每炉消耗 4 灵药。",
     "cost": {"wood": 28, "stone": 25, "spirit": 75}, "upgrade": {"wood": 20, "stone": 18, "spirit": 55}, "max_level": 5,
     "walkable": false,
     "work": {"state": "WORK", "name": "炼丹", "slots": 1, "extra_slots": 1, "seconds": 9.0, "consume": {"herb": 4}, "produce": {"pill": 2}, "weight": 22.0}
   },
   "training": {
-    "name": "演武场", "size": [3, 3], "category": "修行", "description": "砥砺根骨、磨炼悟性。指定训练优先可让弟子多习武。",
+    "name": "演武场", "size": [3, 3], "category": "修炼培养", "description": "砥砺根骨、磨炼悟性。指定训练优先可让弟子多习武。",
     "cost": {"wood": 30, "stone": 28, "spirit": 65}, "upgrade": {"wood": 20, "stone": 18, "spirit": 50}, "max_level": 5,
     "walkable": false,
     "work": {"state": "TRAIN", "name": "演武", "slots": 2, "extra_slots": 1, "seconds": 8.5, "effects": {"physique": 1, "insight": 0.5, "mood": 1}, "weight": 13.0}
   },
   "canteen": {
-    "name": "食堂", "size": [2, 2], "category": "民生", "description": "每日开火供应饭食。每餐消耗 2 粮食。",
+    "name": "食堂", "size": [2, 2], "category": "生活设施", "description": "每日开火供应饭食。每餐消耗 2 粮食。",
     "cost": {"wood": 24, "stone": 18, "spirit": 35}, "upgrade": {"wood": 16, "stone": 14, "spirit": 40}, "max_level": 5,
     "minimum_count": 1, "walkable": false,
     "work": {"state": "EAT", "name": "用膳", "slots": 2, "extra_slots": 1, "seconds": 3.6, "consume": {"food": 2}, "effects": {"satiety": 51, "mood": 4}, "weight": 0.0}
   },
   "warehouse": {
-    "name": "仓库", "size": [2, 2], "category": "民生", "description": "扩充六种资源库存容量。可指定弟子整理物资，整理会提升其心情。",
+    "name": "仓库", "size": [2, 2], "category": "仓储设施", "description": "扩充六种资源库存容量。可指定弟子整理物资，整理会提升其心情。",
     "cost": {"wood": 26, "stone": 22, "spirit": 42}, "upgrade": {"wood": 18, "stone": 15, "spirit": 38}, "max_level": 5,
     "walkable": false, "storage": true,
     "work": {"state": "WORK", "name": "理库", "slots": 1, "extra_slots": 1, "seconds": 6.8, "effects": {"mood": 5}, "weight": 0.0, "assigned_only": true}
   },
   "lumberyard": {
-    "name": "伐木场", "size": [2, 2], "category": "生产", "description": "弟子晾干并加工木料，稳定供应建材。",
+    "name": "伐木场", "size": [2, 2], "category": "资源生产", "description": "弟子晾干并加工木料，稳定供应建材。",
     "cost": {"wood": 15, "stone": 16, "spirit": 45}, "upgrade": {"wood": 18, "stone": 10, "spirit": 40}, "max_level": 5,
     "walkable": false,
     "work": {"state": "WORK", "name": "加工木料", "slots": 2, "extra_slots": 1, "seconds": 7.5, "produce": {"wood": 5}, "weight": 21.0}
   },
   "quarry": {
-    "name": "采石场", "size": [2, 2], "category": "生产", "description": "弟子开采堆场的石料，提升石材库存。",
+    "name": "采石场", "size": [2, 2], "category": "资源生产", "description": "弟子开采堆场的石料，提升石材库存。",
     "cost": {"wood": 20, "stone": 10, "spirit": 45}, "upgrade": {"wood": 14, "stone": 14, "spirit": 40}, "max_level": 5,
     "walkable": false,
     "work": {"state": "WORK", "name": "采石", "slots": 2, "extra_slots": 1, "seconds": 8.0, "produce": {"stone": 5}, "weight": 21.0}
   },
   "formation": {
-    "name": "聚灵阵", "size": [3, 3], "category": "修行", "description": "引地脉灵气入阵。阵内修炼比大殿参悟更快。",
+    "name": "聚灵阵", "size": [3, 3], "category": "修炼培养", "description": "引地脉灵气入阵。阵内修炼比大殿参悟更快。",
     "cost": {"wood": 26, "stone": 42, "spirit": 100, "herb": 10}, "upgrade": {"wood": 15, "stone": 28, "spirit": 65, "herb": 5}, "max_level": 5,
     "walkable": false,
     "work": {"state": "CULTIVATE", "name": "聚灵", "slots": 2, "extra_slots": 1, "seconds": 7.0, "effects": {"cultivation": 9, "mood": 2}, "weight": 17.0}
   },
   "road": {
-    "name": "青石路", "size": [1, 1], "category": "营造", "description": "连成路径后弟子会优先沿青石路寻路。升阶改用嵌边石板。",
+    "name": "青石路", "size": [1, 1], "category": "道路", "description": "连成路径后弟子会优先沿青石路寻路。升阶改用嵌边石板。",
     "cost": {"stone": 2}, "upgrade": {"stone": 2}, "max_level": 2, "walkable": true
   },
   "lantern": {
-    "name": "石灯", "size": [1, 1], "category": "营造", "description": "照亮庭前小路的石灯。升阶后换用镶金灯罩。",
+    "name": "石灯", "size": [1, 1], "category": "景观装饰", "description": "照亮庭前小路的石灯。升阶后换用镶金灯罩。",
     "cost": {"stone": 4, "wood": 2}, "upgrade": {"stone": 3, "spirit": 6}, "max_level": 2, "walkable": false
   },
   "planter": {
-    "name": "青瓷花坛", "size": [1, 1], "category": "营造", "description": "用青瓷围护的小花坛。升阶后栽种金蕊花。",
+    "name": "青瓷花坛", "size": [1, 1], "category": "景观装饰", "description": "用青瓷围护的小花坛。升阶后栽种金蕊花。",
     "cost": {"stone": 3, "herb": 1}, "upgrade": {"stone": 3, "herb": 2}, "max_level": 2, "walkable": false
   }
 }

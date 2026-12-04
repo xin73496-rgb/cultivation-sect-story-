@@ -30,6 +30,8 @@ var elapsed := 0.0
 var span := 0.0
 var delay := 0.0
 var completions := 0
+var need_delay := 0.0
+var traffic_wait := 0.0
 
 func _init(uid: int, profile: Dictionary, initial: Dictionary, data: SectData) -> void:
 	id = uid
@@ -63,7 +65,7 @@ func snapshot() -> Dictionary:
 		"position": [position.x, position.y], "direction": direction, "phase": phase,
 		"state": state, "action": action, "target": target, "goal": [goal.x, goal.y],
 		"path": points, "elapsed": elapsed, "span": span, "delay": delay,
-		"completions": completions
+		"completions": completions, "need_delay": need_delay, "traffic_wait": traffic_wait
 	}
 
 static func numbers(value: Variant, length: int) -> bool:
@@ -119,6 +121,11 @@ static func from_record(record: Dictionary, data: SectData) -> SectDisciple:
 	person.span = float(record["span"])
 	person.delay = float(record["delay"])
 	person.completions = int(record["completions"])
+	for key in ["need_delay","traffic_wait"]:
+		if not numbers([record.get(key,0.0)],1) or float(record.get(key,0.0)) < 0.0:
+			return null
+	person.need_delay = float(record.get("need_delay",0.0))
+	person.traffic_wait = float(record.get("traffic_wait",0.0))
 	for point in record["path"]:
 		if not numbers(point, 2):
 			return null
