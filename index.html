@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
+  <meta name="theme-color" content="#132a28">
+  <title>修仙宗门物语 V0.1 · 网页试玩</title>
+  <link rel="icon" href="index.icon.png">
+  <link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #132a28; }
+    body { font: 1rem system-ui, sans-serif; color: #f2e1b9; touch-action: none; }
+    #canvas { display: block; border: 0; outline: 0; }
+    .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 1.5rem; background: #132a28; }
+    .overlay[hidden] { display: none; }
+    .panel { width: min(100%, 28rem); text-align: center; }
+    .panel img { width: 4rem; height: 4rem; image-rendering: pixelated; }
+    h1 { font-size: clamp(1.35rem, 4.5vw, 1.8rem); margin: 1rem 0 0.75rem; }
+    p { color: #c2d4c4; margin: 0.65rem 0 1rem; line-height: 1.6; }
+    progress { width: 100%; height: 0.75rem; accent-color: #e2bb79; }
+    button { color: #132a28; background: #e2bb79; border: 0; border-radius: 0.4rem;
+      font: 600 1rem system-ui, sans-serif; min-height: 2.75rem; padding: 0.6rem 1rem; cursor: pointer; }
+    #portrait { display: none; }
+    @media (orientation: portrait) and (max-width: 54rem) {
+      #portrait:not([hidden]) { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="修仙宗门物语游戏画面"></canvas>
+  <section id="boot" class="overlay">
+    <div class="panel">
+      <img src="index.icon.png" alt="">
+      <h1>修仙宗门物语 V0.1</h1>
+      <p id="boot-text" role="status">正在载入游戏。手机请使用横屏。</p>
+      <progress id="boot-progress" aria-label="游戏加载进度"></progress>
+      <button id="retry" type="button" hidden>重新加载</button>
+      <noscript>请启用 JavaScript 后重新打开游戏。</noscript>
+    </div>
+  </section>
+  <section id="portrait" class="overlay" hidden>
+    <div class="panel">
+      <img src="index.icon.png" alt="">
+      <h1>横屏试玩</h1>
+      <p>横放手机，即可显示完整的宗门地图和操作菜单。</p>
+      <button id="landscape" type="button" hidden>全屏横屏</button>
+    </div>
+  </section>
+  <script src="index.js"></script>
+  <script>
+    const config = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": false, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 4280036, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+    const boot = document.getElementById("boot");
+    const statusText = document.getElementById("boot-text");
+    const progress = document.getElementById("boot-progress");
+    const retry = document.getElementById("retry");
+    const landscape = document.getElementById("landscape");
+
+    retry.addEventListener("click", () => location.reload());
+    if (document.fullscreenEnabled && typeof screen.orientation?.lock === "function") {
+      landscape.hidden = false;
+      landscape.addEventListener("click", async () => {
+        try {
+          if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+          await screen.orientation.lock("landscape");
+        } catch {
+          landscape.hidden = true;
+        }
+      });
+    }
+
+    function showError(error) {
+      console.error(error);
+      statusText.textContent = "游戏加载失败。请使用支持 WebGL 2 的 Chrome 浏览器重试。";
+      progress.hidden = true;
+      retry.hidden = false;
+      boot.dataset.state = "error";
+    }
+
+    async function launch() {
+      try {
+        const missing = Engine.getMissingFeatures({ threads: false });
+        if (missing.length) throw new Error(missing.join(", "));
+        const engine = new Engine(config);
+        await engine.startGame({
+          onProgress(current, total) {
+            if (total > 0) {
+              progress.max = total;
+              progress.value = current;
+            }
+          }
+        });
+        boot.hidden = true;
+        document.getElementById("portrait").hidden = false;
+        document.documentElement.dataset.game = "ready";
+      } catch (error) {
+        showError(error);
+      }
+    }
+
+    launch();
+  </script>
+</body>
+</html>
