@@ -100,6 +100,8 @@ func _run() -> void:
 	await _test_rotation()
 	for message in errors:
 		printerr(message)
+	main.sound.shutdown()
+	await create_timer(0.10).timeout
 	print("PORTRAIT  %d checks, %d failures" % [checks,errors.size()])
 	quit(0 if errors.is_empty() else 1)
 

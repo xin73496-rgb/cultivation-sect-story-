@@ -1,0 +1,29 @@
+{
+  "actor": {
+    "cell": [
+      44,
+      48
+    ],
+    "frames": 6,
+    "actions": [
+      "idle",
+      "walk",
+      "dash",
+      "turn",
+      "prepare",
+      "finish",
+      "plant",
+      "water",
+      "harvest",
+      "chop",
+      "carry",
+      "mine",
+      "brew",
+      "work",
+      "train",
+      "meditate",
+      "rest",
+      "eat"
+    ]
+  }
+}

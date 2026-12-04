@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="修仙宗门物语"
-config/version="0.1.2"
+config/version="0.1.3"
 config/icon="res://Assets/UI/app_icon.png"
 run/max_fps=60
 run/main_scene="res://Core/Main.tscn"

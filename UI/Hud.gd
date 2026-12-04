@@ -37,7 +37,7 @@ var map_area: Rect2
 var notification: PanelContainer
 var notification_label: Label
 var notification_life := 0.0
-var confirmation: ConfirmationDialog
+var confirmation: SectConfirm
 var pending_confirmation: Array = []
 var elapsed := 0.0
 var first_layout := true
@@ -61,16 +61,11 @@ func setup(graphics: SectArt, world_view: SectWorldView, config: SectData, portr
 	details.command.connect(func(action,value): command.emit(action,value))
 	add_child(details)
 	_make_map_chrome()
-	confirmation = ConfirmationDialog.new()
-	confirmation.title = "宗门管理"
-	confirmation.theme = style.theme
-	confirmation.exclusive = true
-	confirmation.dialog_autowrap = true
-	confirmation.ok_button_text = "确认"
-	confirmation.cancel_button_text = "取消"
+	confirmation = preload("res://UI/Confirmation.tscn").instantiate()
+	add_child(confirmation)
+	confirmation.setup(style,art)
 	confirmation.confirmed.connect(_confirmed)
 	confirmation.canceled.connect(func(): pending_confirmation.clear())
-	add_child(confirmation)
 	resized.connect(_layout)
 	set_portrait(portrait)
 
@@ -172,6 +167,7 @@ func _make_map_chrome() -> void:
 	add_child(controls)
 	notification_label = style.label("",15,SectStyle.LIGHT)
 	notification_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notification_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notification = style.card(notification_label,Color("#28473b"),Color("#a0aa78"),12,7)
 	notification.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in notification.get_children():
@@ -185,6 +181,7 @@ func set_portrait(enabled: bool) -> void:
 	toolbar.visible = not enabled
 	phone.visible = enabled
 	details.set_mobile(enabled)
+	notification_label.add_theme_font_size_override("font_size",22 if enabled else 15)
 	for button in zoom_buttons:
 		button.custom_minimum_size = Vector2(77,66) if enabled else Vector2(43,39)
 		button.add_theme_font_size_override("font_size",23 if enabled else 15)
@@ -211,6 +208,8 @@ func _layout() -> void:
 	if game == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var safe := _safe_rect()
+	if confirmation.visible:
+		confirmation.fit(safe,is_portrait)
 	if is_portrait:
 		phone.fit(safe,details)
 		map_area = phone.map_area
@@ -243,9 +242,16 @@ func _fit_landscape(safe: Rect2) -> void:
 		Vector2(details.position.x-safe.position.x-7.0,footer_y-panel_top-2.0))
 
 func _position_toast() -> void:
-	var width := maxf(142.0,notification.get_combined_minimum_size().x)
-	notification.size.x = width
-	notification.position = Vector2(map_area.get_center().x-width*0.5,map_area.end.y-58.0)
+	var font := notification_label.get_theme_font("font")
+	var points := notification_label.get_theme_font_size("font_size")
+	var length := font.get_string_size(notification_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x
+	var width := clampf(length+35.0,142.0,maxf(142.0,map_area.size.x-26.0))
+	var bottom := map_area.end.y-47.0
+	if is_portrait and details.visible and not details.is_placement():
+		bottom = details.position.y-10.0
+	var height := float(points*2)+13.0 if length > width-24.0 else float(points)+22.0
+	notification.size = Vector2(width,height)
+	notification.position = Vector2(map_area.get_center().x-width*0.5,bottom-height)
 
 func accepts_map(point: Vector2) -> bool:
 	if confirmation.visible or (is_portrait and details.visible and not details.is_placement()):
@@ -317,9 +323,7 @@ func toast(message: String) -> void:
 func ask(title: String, message: String, action: String, value: Variant = null) -> void:
 	map_interrupted.emit()
 	pending_confirmation = [action,value]
-	confirmation.title = title
-	confirmation.dialog_text = message
-	confirmation.popup_centered(Vector2i(520,196) if is_portrait else Vector2i(420,150))
+	confirmation.present(title,message,action in ["demolish","save_slot","new"],_safe_rect(),is_portrait,art)
 
 func _confirmed() -> void:
 	if pending_confirmation.size() == 2:

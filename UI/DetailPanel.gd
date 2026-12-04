@@ -11,7 +11,9 @@ var page := "sect"
 var object_id := 0
 var build_kind := ""
 var catalog_group := 0
-const CATALOG_GROUPS := ["全部","宗门核心","资源生产","修炼培养","生活设施","仓储设施","道路","景观装饰"]
+const CATALOG_GROUPS := ["全部","宗门核心","生产设施","弟子生活","修炼设施","道路装饰"]
+const CATALOG_CATEGORY := {"宗门核心":1,"仓储设施":1,"资源生产":2,"生活设施":3,
+	"修炼培养":4,"道路":5,"景观装饰":5}
 var body: VBoxContainer
 var scroll: ScrollContainer
 var show_name: Label
@@ -31,7 +33,7 @@ func setup(ui: SectStyle, assets: SectArt, view: SectWorldView) -> void:
 	style = ui
 	art = assets
 	map = view
-	add_theme_stylebox_override("panel",style.box(SectStyle.PANEL,Color("#65816b"),9))
+	add_theme_stylebox_override("panel",style.frame_box())
 	var whole := style.column(0)
 	add_child(whole)
 	var bar_content := style.row(10)
@@ -40,14 +42,14 @@ func setup(ui: SectStyle, assets: SectArt, view: SectWorldView) -> void:
 	show_name = style.label("宗门",21,SectStyle.GOLD,true)
 	show_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_content.add_child(show_name)
-	close_button = style.button("收起",null,76)
+	close_button = style.button("收起",null,68)
 	close_button.name = "CloseDrawer"
 	close_button.custom_minimum_size.x = 108
 	close_button.add_theme_font_size_override("font_size",24)
 	close_button.pressed.connect(func(): command.emit("close_drawer",null))
 	close_button.hide()
 	bar_content.add_child(close_button)
-	whole.add_child(style.card(bar_content,Color("#30493e"),Color("#607766"),12,7))
+	whole.add_child(style.card(bar_content,Color("#345749"),Color("#7e9975"),12,6))
 	scroll = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -122,7 +124,9 @@ func refresh() -> void:
 		var target: Object = binding[0]
 		var getter: Callable = binding[2]
 		if is_instance_valid(target):
-			target.set(binding[1],getter.call())
+			var value: Variant = getter.call()
+			if target.get(binding[1]) != value:
+				target.set(binding[1],value)
 
 func _bind(target: Object, property: StringName, getter: Callable) -> void:
 	bindings.append([target,property,getter])
@@ -237,52 +241,80 @@ func _build() -> void:
 	_button(body,"返回建筑列表","cancel_build")
 
 func _catalog() -> void:
-	var categories := OptionButton.new()
-	categories.name = "BuildCategory"
-	categories.custom_minimum_size.y = 65 if mobile else 34
-	categories.add_theme_font_size_override("font_size",22 if mobile else 15)
-	for title in CATALOG_GROUPS:
-		categories.add_item(title)
-	categories.select(catalog_group)
-	categories.item_selected.connect(func(index):
-		catalog_group = index
-		populate("build"))
-	body.add_child(categories)
-	_text("选择设施，再到地图上确认位置。")
+	if mobile:
+		var categories := GridContainer.new()
+		categories.name = "BuildCategory"
+		categories.columns = 3
+		categories.add_theme_constant_override("h_separation",6)
+		categories.add_theme_constant_override("v_separation",6)
+		for index in range(CATALOG_GROUPS.size()):
+			var tab := style.button(CATALOG_GROUPS[index],null,64)
+			tab.name = "Category_%d" % index
+			tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tab.add_theme_font_size_override("font_size",20)
+			tab.toggle_mode = true
+			tab.set_pressed_no_signal(index == catalog_group)
+			tab.pressed.connect(_choose_category.bind(index))
+			categories.add_child(tab)
+		body.add_child(categories)
+	else:
+		var categories := OptionButton.new()
+		categories.name = "BuildCategory"
+		categories.custom_minimum_size.y = 36
+		for title in CATALOG_GROUPS:
+			categories.add_item(title)
+		categories.select(catalog_group)
+		categories.item_selected.connect(_choose_category)
+		body.add_child(categories)
 	var grid := GridContainer.new()
 	grid.columns = 2 if mobile else 1
-	grid.add_theme_constant_override("h_separation",8)
-	grid.add_theme_constant_override("v_separation",8)
+	grid.add_theme_constant_override("h_separation",9)
+	grid.add_theme_constant_override("v_separation",9)
 	body.add_child(grid)
 	for kind in game.data.buildings:
 		var spec: Dictionary = game.data.buildings[kind]
-		if catalog_group > 0 and CATALOG_GROUPS[catalog_group] != spec["category"]:
+		if catalog_group > 0 and CATALOG_CATEGORY[spec["category"]] != catalog_group:
 			continue
 		var content := style.column(4)
-		var button := style.button(spec["name"],art.icon("building_"+kind),72 if mobile else 42)
+		var artwork := art.building_icon(kind)
+		var button := style.button("" if mobile else spec["name"],null if mobile else artwork,127 if mobile else 45)
 		button.name = "Build_" + kind
-		button.add_theme_font_size_override("font_size",22 if mobile else 15)
-		button.add_theme_constant_override("icon_max_width",38 if mobile else 25)
+		button.tooltip_text = spec["name"]
 		button.pressed.connect(func(): command.emit("choose_build",kind))
+		if mobile:
+			var illustrated := style.column(0)
+			illustrated.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			illustrated.alignment = BoxContainer.ALIGNMENT_CENTER
+			button.add_child(illustrated)
+			illustrated.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			illustrated.add_child(style.picture(artwork,Vector2(108,83)))
+			var name := _label(spec["name"],17,SectStyle.LIGHT,true)
+			name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			illustrated.add_child(name)
 		content.add_child(button)
 		var job: Dictionary = spec.get("work",{})
-		var count := int(job.get("slots",0))
 		var purpose: String = job.get("name",spec["category"])
 		var products := _resources(job.get("produce",{}))
-		content.add_child(_wrapped("%d×%d 格 · %s · %d 工作位" % [
-			spec["size"][0],spec["size"][1],purpose,count],SectStyle.MUTED,13))
-		content.add_child(_wrapped("成本  " + _resources(spec["cost"]),SectStyle.GOLD,13))
-		content.add_child(_wrapped("%s · 宗门 %d 级" % [
-			"每轮 " + products if not products.is_empty() else "用途  " + purpose,
-			spec.get("unlock_level",1)],SectStyle.MUTED,13))
+		content.add_child(_wrapped("%s · %d×%d 格" % [CATALOG_GROUPS[CATALOG_CATEGORY[spec["category"]]],
+			spec["size"][0],spec["size"][1]],SectStyle.MUTED,13))
+		content.add_child(_wrapped(_resources(spec["cost"]),SectStyle.GOLD,13))
+		content.add_child(_wrapped("宗门 %d 级 · %s" % [spec.get("unlock_level",1),
+			"每轮 " + products if not products.is_empty() else purpose],SectStyle.MUTED,13))
+		if not job.is_empty():
+			content.add_child(_wrapped("%d 工作位" % int(job["slots"]),SectStyle.MUTED,13))
 		var status := _wrapped("",SectStyle.JADE,13)
 		_bind(status,"text",func():
 			var problem := game.construction.build_problem(kind)
 			return "可建造" if problem.is_empty() else problem)
+		_bind(status,"modulate",func(): return Color.WHITE if game.construction.build_problem(kind).is_empty() else Color("#ffc0aa"))
 		content.add_child(status)
-		var card := style.card(content,SectStyle.CARD,SectStyle.EDGE,7,6)
+		var card := style.card(content,SectStyle.CARD,SectStyle.EDGE,8,7)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
+
+func _choose_category(index: int) -> void:
+	catalog_group = index
+	populate("build")
 
 func _build_placement(spec: Dictionary) -> void:
 	_heading("build",spec["name"])
@@ -314,18 +346,22 @@ func _placement_note() -> String:
 		"可建造" if map.preview_locked else "点击锁定位置"]
 
 func _disciple_line(person: SectDisciple, show_rank := false) -> void:
-	var line := style.row(7)
-	line.add_child(style.picture(art.icon("portrait_"+person.skin),Vector2(33,36)))
+	var line := style.row(9)
+	line.add_child(style.picture(art.icon("portrait_"+person.skin),Vector2(63,67) if mobile else Vector2(40,44)))
 	var facts := style.column(1)
 	facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(facts)
-	facts.add_child(_label(person.name,17))
+	facts.add_child(_label(person.name,18,SectStyle.LIGHT,true))
 	var subtext := _label("",13,SectStyle.MUTED)
 	facts.add_child(subtext)
 	if show_rank:
 		_bind(subtext,"text",func(): return "%s  ·  %.1f" % [game.rank_label(person),person.stats["cultivation"]])
 	else:
-		_bind(subtext,"text",func(): return "%s  ·  %s" % [person.role,game.task_label(person)])
+		_bind(subtext,"text",func(): return "%s  ·  %s\n%s" % [person.role,game.rank_label(person),game.task_label(person)])
+	var state := style.picture(art.icon("state"),Vector2(26,26) if mobile else Vector2(18,18))
+	line.add_child(state)
+	_bind(state,"texture",func():
+		return art.icon({"WORK":"work","REST":"rest","EAT":"hunger","CULTIVATE":"cultivate","TRAIN":"work"}.get(person.state,"state")))
 	var open := _button(line,"详情","person",person.id)
 	open.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	open.add_theme_font_size_override("font_size",22 if mobile else 13)
@@ -344,23 +380,26 @@ func _person() -> void:
 		return
 	_heading("people","弟子详情")
 	var line := style.row(10)
-	line.add_child(style.picture(art.icon("portrait_"+person.skin),Vector2(50,62)))
+	line.add_child(style.picture(art.icon("portrait_"+person.skin),Vector2(98,103) if mobile else Vector2(58,64)))
 	var identity := style.column(4)
 	line.add_child(identity)
 	identity.add_child(_label(person.name,23,SectStyle.LIGHT,true))
 	identity.add_child(_label("%d 岁  ·  %s  ·  %s" % [person.age,person.gender,person.role],14,SectStyle.MUTED))
 	identity.add_child(_label(person.root,14,SectStyle.JADE))
-	body.add_child(style.card(line))
+	body.add_child(style.card(line,Color("#365e4f"),Color("#83a17e"),12,10))
+	_section("当前任务")
 	var task := _wrapped("")
 	body.add_child(task)
 	_bind(task,"text",func():
 		var site: SectBuilding = game.construction.buildings.get(person.target)
 		var target: String = site.definition["name"] if site != null else "待分配"
 		return "%s  ·  %s  ｜  %02d，%02d" % [game.task_label(person),target,person.tile.x+1,person.tile.y+1])
+	_section("基础属性")
 	var traits := _label("",15)
 	body.add_child(traits)
 	_bind(traits,"text",func(): return "悟性 %.1f    根骨 %.1f    修为 %.1f" % [
 		person.stats["insight"],person.stats["physique"],person.stats["cultivation"]])
+	_section("生活状态")
 	var names := {"energy":"体力","satiety":"饱食","mood":"心情","loyalty":"忠诚"}
 	for key in names:
 		var row := style.row(7)
@@ -403,8 +442,10 @@ func _cultivation() -> void:
 	_text("大殿参悟或聚灵阵修炼会累积修为。每轮收益随场所、等级和悟性变化。")
 	for person: SectDisciple in game.agents.values():
 		var group := style.column(6)
-		var title := _label(person.name,19,SectStyle.GOLD)
-		group.add_child(title)
+		var heading := style.row(9)
+		heading.add_child(style.picture(art.icon("portrait_"+person.skin),Vector2(48,51) if mobile else Vector2(33,35)))
+		heading.add_child(_label(person.name,19,SectStyle.GOLD,true))
+		group.add_child(heading)
 		_rank_progress(group,person)
 		var row := style.row(7)
 		_button(row,"详情","person",person.id)
@@ -514,7 +555,7 @@ func _building() -> void:
 		return
 	_heading("build","建筑详情")
 	var card := style.row(10)
-	card.add_child(style.picture(art.icon("building_"+site.kind),Vector2(56,54)))
+	card.add_child(style.picture(art.building_icon(site.kind,site.level),Vector2(111,84) if mobile else Vector2(66,52)))
 	var text := style.column(2)
 	card.add_child(text)
 	text.add_child(_label(site.definition["name"],21,SectStyle.LIGHT,true))
@@ -547,28 +588,45 @@ func _building() -> void:
 		var recipe := game.production.recipe(site)
 		if not recipe.is_empty():
 			_text("每轮  " + _resources(recipe,true))
-	var upgrade_quote := _wrapped("",SectStyle.MUTED,14)
-	upgrade_quote.name = "UpgradePreview"
-	body.add_child(upgrade_quote)
-	_bind(upgrade_quote,"text",func(): return _upgrade_quote(site))
+	_section("升阶对比")
+	if site.level < site.definition["max_level"]:
+		var comparison := style.row(6)
+		comparison.name = "BuildingRankPreview"
+		for rank in [site.level,site.level+1]:
+			var preview := style.column(2)
+			preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			preview.add_child(style.picture(art.building_icon(site.kind,rank),Vector2(115,85) if mobile else Vector2(69,49)))
+			var title := _label("%d 阶" % rank,14,SectStyle.GOLD)
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			preview.add_child(title)
+			var tile := style.card(preview)
+			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			comparison.add_child(tile)
+		body.add_child(comparison)
+	var quote := _wrapped("",SectStyle.MUTED,14)
+	quote.name = "UpgradePreview"
+	body.add_child(quote)
+	_bind(quote,"text",func(): return upgrade_quote(site))
 	var refund := _wrapped("",SectStyle.JADE,14)
 	_bind(refund,"text",func():
 		var amounts := game.construction.refund(site)
 		return "预计返还  " + _resources(amounts,true) if not amounts.is_empty() else "预计返还  0")
 	body.add_child(refund)
+	_text(game.construction.refund_rule(site),SectStyle.MUTED)
 	var actions := style.row(6)
-	var upgrade := _button(actions,"升级","upgrade",[site.id,site.level],true)
+	var upgrade := _button(actions,"升级","ask_upgrade",site.id,true)
 	upgrade.name = "Upgrade"
 	_bind(upgrade,"disabled",func(): return not game.construction.upgrade_problem(site).is_empty())
 	var remove := _button(actions,"拆除","ask_demolish",site.id)
 	remove.name = "Demolish"
+	style.danger(remove)
 	_bind(remove,"disabled",func(): return not game.construction.demolition_problem(site).is_empty())
 	body.add_child(actions)
 	var protection := _wrapped("",SectStyle.MUTED,13)
 	body.add_child(protection)
 	_bind(protection,"text",func(): return game.construction.demolition_problem(site))
 
-func _upgrade_quote(site: SectBuilding) -> String:
+func upgrade_quote(site: SectBuilding) -> String:
 	var reason := game.construction.upgrade_problem(site)
 	if site.level >= site.definition["max_level"]:
 		return reason
@@ -603,16 +661,54 @@ func _settings() -> void:
 	_button(body,"新建游戏","ask_new").name = "NewGame"
 	var interval := int(game.data.calendar["autosave_days"])
 	_text("每 %d 日写入独立自动槽。可查阅三个手动槽及自动备份。" % interval)
-	var feedback := CheckButton.new()
-	feedback.text = "经营飘字"
-	feedback.button_pressed = game.options["feedback"]
-	feedback.custom_minimum_size.y = 72 if mobile else 36
-	feedback.add_theme_font_size_override("font_size",24 if mobile else 15)
-	feedback.toggled.connect(func(enabled): command.emit("feedback",enabled))
-	body.add_child(feedback)
+	_section("画面与反馈")
+	_switch("经营飘字与状态气泡",game.options["feedback"],"feedback")
+	var effects := OptionButton.new()
+	effects.name = "EffectsQuality"
+	effects.custom_minimum_size.y = 68 if mobile else 39
+	effects.add_theme_font_size_override("font_size",23 if mobile else 15)
+	for label in ["环境特效关闭","环境特效节能","环境特效标准"]:
+		effects.add_item(label)
+	effects.select(int(game.options["effects"]))
+	effects.item_selected.connect(func(index): command.emit("effect_quality",index))
+	body.add_child(effects)
+	_section("声音")
+	_switch("全部静音",game.options["muted"],"muted")
+	for entry in [["music","音乐"],["sfx","音效"],["ambience","环境"]]:
+		var key: String = entry[0]
+		var row := style.row(12)
+		row.add_child(_label(entry[1],14,SectStyle.LIGHT))
+		var slider := HSlider.new()
+		slider.name = "Volume_" + key
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.value = game.options[key]
+		slider.custom_minimum_size.y = 73 if mobile else 39
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.value_changed.connect(func(level): command.emit("audio_option",[key,level]))
+		row.add_child(slider)
+		var current := _label("",14,SectStyle.JADE)
+		row.add_child(current)
+		_bind(current,"text",func(): return "%d%%" % roundi(float(game.options[key])*100.0))
+		body.add_child(row)
 	_section("操作")
 	_text("鼠标拖动地图，滚轮缩放。触屏单指拖动、双指缩放。点选设施和弟子查看详情。")
 	_text("空格暂停或恢复，Esc 取消建造。",SectStyle.MUTED)
+
+func _switch(text: String, enabled: bool, key: String) -> void:
+	var control := CheckButton.new()
+	control.name = "Setting_" + key
+	control.text = text
+	control.button_pressed = enabled
+	control.custom_minimum_size.y = 69 if mobile else 38
+	control.add_theme_font_size_override("font_size",23 if mobile else 15)
+	control.toggled.connect(func(value):
+		if key == "feedback":
+			command.emit("feedback",value)
+		else:
+			command.emit("audio_option",[key,value]))
+	body.add_child(control)
 
 func _menu() -> void:
 	_heading("sect","宗门事务")

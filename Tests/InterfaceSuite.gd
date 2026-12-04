@@ -226,5 +226,7 @@ func _run() -> void:
 		if FileAccess.file_exists(filename):
 			DirAccess.remove_absolute(filename)
 	DirAccess.remove_absolute(path)
+	main.sound.shutdown()
+	await create_timer(0.10).timeout
 	print("INTERFACE  %d assertions, %d failures, renderer=%s" % [checks,errors.size(),DisplayServer.get_name()])
 	quit(0 if errors.is_empty() else 1)

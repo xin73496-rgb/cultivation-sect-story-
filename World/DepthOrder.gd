@@ -7,12 +7,24 @@ static func calculate(items: Array[Dictionary]) -> Array[Dictionary]:
 	var outgoing: Array[Array] = []
 	var indegree := PackedInt32Array()
 	indegree.resize(count)
+	var buckets := {}
 	for index in range(count):
 		outgoing.append([])
 		var item: Dictionary = items[index]
 		var area: Rect2 = item["grid"]
 		var image_box: Rect2 = item["box"]
-		for prior in range(index):
+		var first := Vector2i((image_box.position/128.0).floor())
+		var last := Vector2i((image_box.end/128.0).floor())
+		var candidates := {}
+		for y in range(first.y,last.y+1):
+			for x in range(first.x,last.x+1):
+				var block := Vector2i(x,y)
+				if not buckets.has(block):
+					buckets[block] = []
+				for prior in buckets[block]:
+					candidates[prior] = true
+				buckets[block].append(index)
+		for prior in candidates:
 			var other: Dictionary = items[prior]
 			var other_box: Rect2 = other["box"]
 			if not image_box.intersects(other_box):

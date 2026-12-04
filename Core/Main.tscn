@@ -1,6 +1,10 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://Core/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://Audio/PresentationAudio.gd" id="2_audio"]
 
 [node name="MountainSect" type="Node"]
 script = ExtResource("1_main")
+
+[node name="PresentationAudio" type="Node" parent="."]
+script = ExtResource("2_audio")

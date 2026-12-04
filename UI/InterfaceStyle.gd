@@ -1,15 +1,15 @@
 class_name SectStyle
 extends RefCounted
 
-const BACK := Color("#142b28")
-const PANEL := Color("#1b3430")
-const CARD := Color("#263f38")
-const EDGE := Color("#4c6859")
-const LIGHT := Color("#f1e7cb")
-const GOLD := Color("#e2bc7a")
-const MUTED := Color("#a8bcac")
-const JADE := Color("#a9d0ad")
-const ALERT := Color("#f0a590")
+const BACK := Color("#16332f")
+const PANEL := Color("#193831")
+const CARD := Color("#294b40")
+const EDGE := Color("#60816b")
+const LIGHT := Color("#fff1d0")
+const GOLD := Color("#ecc989")
+const MUTED := Color("#b6ccbb")
+const JADE := Color("#bce2bb")
+const ALERT := Color("#f4b29b")
 
 var theme: Theme
 var serif: Font
@@ -21,18 +21,26 @@ func _init() -> void:
 	serif = load("res://Assets/Fonts/YunqiSerif.otf")
 	theme.set_color("font_color", "Label", LIGHT)
 	var states := {
-		"normal": box(Color("#2a453d"), Color("#4d6957"), 5),
-		"hover": box(Color("#39574a"), Color("#8aa682"), 5),
-		"pressed": box(Color("#675437"), GOLD, 5),
+		"normal": box(Color("#2a5044"), Color("#63866d"), 5),
+		"hover": box(Color("#3a6654"), Color("#8aa682"), 5),
+		"pressed": box(Color("#566b46"), GOLD, 5),
 		"disabled": box(Color("#243731"), Color("#3c5148"), 5),
 		"focus": box(Color(0,0,0,0), GOLD, 5)
 	}
 	for state in states:
-		theme.set_stylebox(state, "Button", states[state])
+		for control in ["Button","OptionButton","CheckButton"]:
+			theme.set_stylebox(state,control,states[state])
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		theme.set_color(state, "Button", LIGHT if state != "font_pressed_color" else Color("#ffe7ac"))
+		for control in ["Button","OptionButton","CheckButton"]:
+			theme.set_color(state,control,LIGHT if state != "font_pressed_color" else Color("#ffe7ac"))
 	theme.set_color("font_disabled_color","Button",Color("#81958a"))
 	theme.set_constant("h_separation","Button",8)
+	theme.set_stylebox("slider","HSlider",box(Color("#183930"),EDGE,3,1,3))
+	theme.set_stylebox("grabber_area","HSlider",box(Color("#75a384"),EDGE,3,0,3))
+	theme.set_stylebox("grabber_area_highlight","HSlider",box(Color("#98b98f"),EDGE,3,0,3))
+	var knob = preload("res://Assets/Icons/state.png")
+	for part in ["grabber","grabber_highlight","grabber_disabled"]:
+		theme.set_icon(part,"HSlider",knob)
 	theme.set_stylebox("background","ProgressBar",box(Color("#162c27"),Color("#435d51"),3))
 	theme.set_stylebox("fill","ProgressBar",box(Color("#72a88a"),Color(0,0,0,0),3,0))
 	theme.set_stylebox("panel","PopupMenu",box(BACK,EDGE,6))
@@ -119,3 +127,16 @@ func card(content: Control, tint := CARD, edge := EDGE, x := 11, y := 9) -> Pane
 func accent(button_node: Button) -> void:
 	button_node.add_theme_stylebox_override("normal",box(Color("#554a33"),Color("#aa8d5e"),5))
 	button_node.add_theme_stylebox_override("hover",box(Color("#675739"),GOLD,5))
+
+func frame_box() -> StyleBoxTexture:
+	var decoration := StyleBoxTexture.new()
+	decoration.texture = preload("res://Assets/UI/lacquer_frame.png")
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+		decoration.set_texture_margin(side,9)
+		decoration.set_content_margin(side,4)
+	return decoration
+
+func danger(button_node: Button) -> void:
+	button_node.add_theme_stylebox_override("normal",box(Color("#734945"),Color("#c98672"),6))
+	button_node.add_theme_stylebox_override("hover",box(Color("#8b5650"),ALERT,6))
+	button_node.add_theme_stylebox_override("pressed",box(Color("#593d37"),ALERT,6))

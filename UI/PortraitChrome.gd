@@ -38,59 +38,76 @@ func setup(ui_style: SectStyle, sprites: SectArt, definitions: SectData, tabs: D
 	_make_toolbar(tabs)
 
 func _make_top(definitions: SectData) -> void:
-	top = style.column(0)
+	top = style.column(2)
 	add_child(top)
-	var heading := style.row(12)
-	heading.add_child(style.picture(art.texture("UI/app_icon"),Vector2(48,43)))
-	heading.add_child(style.label("修仙宗门物语",31,SectStyle.LIGHT,true))
+	var heading := style.row(10)
+	heading.add_child(style.picture(art.texture("UI/app_icon"),Vector2(47,43)))
+	heading.add_child(style.label("修仙宗门物语",30,SectStyle.LIGHT,true))
 	sect_label = style.label("",21,SectStyle.JADE)
 	sect_label.size_flags_horizontal = SIZE_EXPAND_FILL
 	sect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	heading.add_child(sect_label)
 	level_label = style.label("",22,SectStyle.GOLD)
-	heading.add_child(style.card(level_label,Color("#384236"),Color("#7c7758"),10,3))
-	top.add_child(style.card(heading,SectStyle.BACK,Color("#546d5c"),16,8))
+	heading.add_child(style.card(level_label,Color("#445b42"),Color("#a1a77a"),12,3))
+	var crown := style.card(heading,SectStyle.BACK,SectStyle.GOLD,17,6)
+	crown.add_theme_stylebox_override("panel",style.frame_box())
+	top.add_child(crown)
 
 	var clock := style.row(9)
-	var date := style.column(1)
+	var date := style.row(10)
 	date.size_flags_horizontal = SIZE_EXPAND_FILL
-	date_label = style.label("",25,SectStyle.LIGHT,true)
-	time_label = style.label("",19,SectStyle.JADE)
+	date_label = style.label("",24,SectStyle.LIGHT,true)
+	time_label = style.label("",20,SectStyle.JADE)
 	date.add_child(date_label)
 	date.add_child(time_label)
 	clock.add_child(date)
 	for entry in definitions.calendar["speeds"]:
 		var speed := int(entry)
-		var button := style.button("暂停" if speed == 0 else "%d×" % speed,null,66)
-		button.custom_minimum_size.x = 77 if speed == 0 else 64
+		var button := style.button("暂停" if speed == 0 else "%d×" % speed,null,59)
+		button.custom_minimum_size.x = 74 if speed == 0 else 58
 		button.add_theme_font_size_override("font_size",22)
 		button.name = "PhoneSpeed%d" % speed
 		button.toggle_mode = true
 		button.pressed.connect(func(): command.emit("speed",speed))
 		speed_buttons[speed] = button
 		clock.add_child(button)
-	top.add_child(style.card(clock,Color("#1d3830"),Color("#526f5d"),16,8))
+	top.add_child(style.card(clock,Color("#24473d"),Color("#668970"),15,4))
 
-	var supplies := style.row(4)
+	var supplies := style.row(5)
 	for index in range(RESOURCE_KEYS.size()):
 		var key: String = RESOURCE_KEYS[index]
-		var chip := style.column(0)
+		var chip := style.button("",null,64)
+		chip.name = "Resource_" + key
 		chip.size_flags_horizontal = SIZE_EXPAND_FILL
+		chip.pressed.connect(func(): command.emit("page","disciples" if key == "people" else "inventory"))
+		var stack := style.column(0)
+		stack.mouse_filter = MOUSE_FILTER_IGNORE
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		chip.add_child(stack)
+		stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		var caption := style.row(3)
+		caption.mouse_filter = MOUSE_FILTER_IGNORE
 		caption.alignment = BoxContainer.ALIGNMENT_CENTER
-		caption.add_child(style.picture(art.icon(key),Vector2(26,26)))
+		caption.add_child(style.picture(art.icon(key),Vector2(23,23)))
 		caption.add_child(style.label(RESOURCE_NAMES[index],17,SectStyle.MUTED))
-		chip.add_child(caption)
-		var count := style.label("",26,SectStyle.LIGHT)
+		stack.add_child(caption)
+		var count := style.label("",24,SectStyle.LIGHT)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		chip.add_child(count)
+		stack.add_child(count)
 		resources[key] = count
 		supplies.add_child(chip)
-	top.add_child(style.card(supplies,Color("#233e36"),Color("#65816b"),10,6))
+	top.add_child(style.card(supplies,Color("#1c3b33"),Color("#719176"),9,5))
+
+static func count_label(amount: int) -> String:
+	if amount < 10000:
+		return str(amount)
+	if amount < 100000000:
+		return "%.1f万" % (floorf(amount/1000.0)/10.0)
+	return "%.1f亿" % (floorf(amount/10000000.0)/10.0)
 
 func _make_news() -> void:
 	var line := style.row(10)
-	news_button = style.button("宗门动态",null,60)
+	news_button = style.button("宗门动态",null,49)
 	news_button.name = "PhoneNews"
 	news_button.custom_minimum_size.x = 142
 	news_button.add_theme_font_size_override("font_size",21)
@@ -106,8 +123,8 @@ func _make_news() -> void:
 func _make_toolbar(tabs: Dictionary) -> void:
 	var row := style.row(7)
 	for id in SHORT_TABS:
-		var spec: Array = tabs.get(id,["settings","更多"])
-		var button := style.button("",null,96)
+		var spec: Array = tabs.get(id,["more","更多"])
+		var button := style.button("",null,108)
 		button.name = "PhoneTab_" + id
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.toggle_mode = true
@@ -115,7 +132,7 @@ func _make_toolbar(tabs: Dictionary) -> void:
 		stack.mouse_filter = MOUSE_FILTER_IGNORE
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		var icon := style.picture(art.icon(spec[0]),Vector2(35,35))
+		var icon := style.picture(art.icon(spec[0]),Vector2(44,40))
 		icon.size_flags_horizontal = SIZE_SHRINK_CENTER
 		stack.add_child(icon)
 		var label := style.label(spec[1],22)
@@ -125,7 +142,8 @@ func _make_toolbar(tabs: Dictionary) -> void:
 		button.pressed.connect(func(): command.emit("page",id))
 		row.add_child(button)
 		nav_buttons[id] = button
-	toolbar = style.card(row,Color("#142c27"),Color("#65816b"),8,7)
+	toolbar = style.card(row,SectStyle.BACK,SectStyle.EDGE,8,6)
+	toolbar.add_theme_stylebox_override("panel",style.frame_box())
 	add_child(toolbar)
 
 func fit(safe: Rect2, drawer: SectDetails) -> void:
@@ -147,7 +165,7 @@ func fit(safe: Rect2, drawer: SectDetails) -> void:
 	shade.visible = drawer.visible and not drawer.is_placement()
 	if drawer.visible:
 		var available := toolbar.position.y-map_top-18.0
-		var desired := 297.0 if drawer.is_placement() else clampf(safe.size.y*0.54,465.0,770.0)
+		var desired := 271.0 if drawer.is_placement() else clampf(safe.size.y*0.54,465.0,770.0)
 		var height := minf(available,desired)
 		drawer.position = Vector2(toolbar.position.x,toolbar.position.y-height-6.0)
 		drawer.size = Vector2(toolbar.size.x,height)
@@ -160,14 +178,18 @@ func refresh(game: SectSimulation, page: String, drawer_visible: bool, latest: S
 	date_label.text = game.calendar.label()
 	time_label.text = game.calendar.hour_label()
 	for key in game.data.resources:
-		resources[key].text = str(game.ledger.stock[key])
+		var amount: int = game.ledger.stock[key]
+		var count: Label = resources[key]
+		count.text = count_label(amount)
+		count.get_parent().get_parent().tooltip_text = "%s %d / %d" % [game.data.resources[key]["label"],
+			amount,game.ledger.capacity[key]]
 	resources["people"].text = str(game.agents.size())
 	for speed in speed_buttons:
 		speed_buttons[speed].set_pressed_no_signal(game.calendar.speed == speed)
 	var tab := page
 	if page == "person":
 		tab = "disciples"
-	elif page in ["inventory","sect","building","settings"]:
+	elif page in ["inventory","sect","building","settings","saves","activity"]:
 		tab = "menu"
 	for key in nav_buttons:
 		nav_buttons[key].set_pressed_no_signal(drawer_visible and key == tab)

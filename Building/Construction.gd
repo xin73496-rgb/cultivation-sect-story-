@@ -125,7 +125,7 @@ func refund(building: SectBuilding) -> Dictionary:
 	if building == null:
 		return {}
 	var rules: Dictionary = data.game["economy"]["demolition"]
-	var base_rate := float(rules["road_and_decoration"]) if building.kind in ["road","lantern","planter"] else float(rules["base"])
+	var base_rate := _base_refund_rate(building)
 	var amounts: Dictionary = {}
 	for key in data.resources:
 		var initial := int(building.base_paid.get(key,0))
@@ -135,6 +135,16 @@ func refund(building: SectBuilding) -> Dictionary:
 		if amount > 0:
 			amounts[key] = amount
 	return amounts
+
+func _base_refund_rate(building: SectBuilding) -> float:
+	var rules: Dictionary = data.game["economy"]["demolition"]
+	return float(rules["road_and_decoration"] if building.kind in ["road","lantern","planter"] else rules["base"])
+
+func refund_rule(building: SectBuilding) -> String:
+	var rules: Dictionary = data.game["economy"]["demolition"]
+	return "基础材料 %d%% · 升级材料 %d%% · 累计灵石 %d%%，按资源向下取整" % [
+		roundi(_base_refund_rate(building)*100.0),roundi(float(rules["upgrades"])*100.0),
+		roundi(float(rules["spirit"])*100.0)]
 
 func _after_demolition(building: SectBuilding) -> Dictionary:
 	var lost := building.level if building.definition.get("storage",false) else 0

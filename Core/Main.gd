@@ -13,6 +13,7 @@ var previous_speed := 1
 var closing := false
 var rotation_preview := false
 var recovery_required := false
+@onready var sound: SectAudio = $PresentationAudio
 
 func _portrait_layout() -> bool:
 	var pixels := get_window().size
@@ -70,6 +71,7 @@ func _ready() -> void:
 
 func _bind_game(simulation: SectSimulation) -> void:
 	game = simulation
+	sound.bind_game(game)
 	previous_speed = maxi(1,game.calendar.speed)
 	save_pending = false
 	view.preview_kind = ""
@@ -151,8 +153,7 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud.is_portrait:
 		if hud.confirmation.visible:
-			hud.pending_confirmation.clear()
-			hud.confirmation.hide()
+			hud.confirmation.cancel()
 			return
 		if hud.details.visible:
 			_command("close_drawer",null)
@@ -160,12 +161,22 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		closing = true
 		_save(SectSave.AUTO)
+		sound.shutdown()
+		await get_tree().process_frame
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		sound.set_suspended(true)
 		input.reset_gesture()
 		_save(SectSave.AUTO)
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		sound.set_suspended(false)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if hud.confirmation.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			hud.confirmation.cancel()
+		get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_SPACE:
@@ -198,6 +209,7 @@ func _map_long_press(point: Vector2) -> void:
 		hud.toast("%02d，%02d · %s" % [cell.x+1,cell.y+1,name])
 
 func _map_tap(point: Vector2) -> void:
+	sound.allow_playback()
 	var cell := view.cell_at(point)
 	if not view.preview_kind.is_empty():
 		if game.world.bounds().has_point(cell):
@@ -242,6 +254,9 @@ func _open_person(id: int) -> void:
 	view.queue_redraw()
 
 func _command(action: String, value: Variant) -> void:
+	sound.allow_playback()
+	if action not in ["audio_option","effect_quality","market_quantity"]:
+		sound.play_cue("click")
 	if recovery_required and action not in ["page","continue","ask_load","load_slot","ask_new","new","close_drawer","toggle_activity","home","zoom_in","zoom_out"]:
 		hud.toast("请先从存档管理恢复或确认新建")
 		return
@@ -259,6 +274,8 @@ func _command(action: String, value: Variant) -> void:
 				hud.open_page("activity")
 		"close_drawer":
 			_leave_preview()
+			view.chosen_person = 0
+			view.chosen_building = 0
 			hud.close_drawer()
 		"choose_build":
 			view.preview_kind = value
@@ -289,10 +306,19 @@ func _command(action: String, value: Variant) -> void:
 			var person: SectDisciple = game.agents.get(value)
 			if person != null:
 				hud.close_drawer()
+				view.chosen_building = 0
+				view.chosen_person = person.id
 				view.focus(person.position,true)
 		"priority":
 			if game.set_priority(value[0],value[1]):
 				hud.toast("已更新弟子的工作优先级")
+		"ask_upgrade":
+			var site: SectBuilding = game.construction.buildings.get(value)
+			var problem := game.construction.upgrade_problem(site)
+			if problem.is_empty():
+				hud.ask("升级" + site.definition["name"],hud.details.upgrade_quote(site),"upgrade",[site.id,site.level])
+			else:
+				hud.toast(problem)
 		"upgrade":
 			if game.upgrade(value[0],value[1]):
 				_open_building(value[0])
@@ -306,7 +332,7 @@ func _command(action: String, value: Variant) -> void:
 					var person: SectDisciple = game.agents[id]
 					workers.append(person.name + " · " + game.task_label(person))
 				var refund := game.describe_resources(game.construction.refund(site),true)
-				var impact := "释放地块并重新分配任务"
+				var impact := game.construction.refund_rule(site) + "\n释放地块并重新分配任务"
 				if site.definition.get("storage",false):
 					impact += "，仓储容量下降"
 				hud.ask("拆除" + site.definition["name"],"%d 阶 · 返还 %s\n%s\n%s" % [
@@ -354,6 +380,16 @@ func _command(action: String, value: Variant) -> void:
 			_load_slot(value)
 		"feedback":
 			game.options["feedback"] = bool(value)
+		"effect_quality":
+			game.options["effects"] = clampi(int(value),0,2)
+		"audio_option":
+			var key: String = value[0]
+			if key == "muted":
+				game.options[key] = bool(value[1])
+			elif key in ["music","sfx","ambience"]:
+				game.options[key] = clampf(float(value[1]),0.0,1.0)
+			sound.update_mix()
+			return
 		"ask_new":
 			hud.ask("新建游戏","开辟新的宗门？后续自动存档会写入自动槽。","new")
 		"new":

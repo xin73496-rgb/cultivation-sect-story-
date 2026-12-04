@@ -6,6 +6,8 @@ signal settlement_changed
 signal day_started(day: int)
 signal activity(message: String)
 signal map_feedback(location: Vector2, text: String, kind: String)
+signal work_completed(id: int, site: int)
+signal sound_cue(key: String)
 
 var data: SectData
 var world: SectWorld
@@ -77,8 +79,6 @@ func advance(real_delta: float) -> void:
 			day_started.emit(calendar.day_index())
 
 func render_position(person: SectDisciple) -> Vector2:
-	if calendar.speed == 0:
-		return person.position
 	return person.previous_position.lerp(person.position, clampf(calendar.accumulator /
 		float(data.calendar["fixed_step"]), 0.0, 1.0))
 
@@ -88,17 +88,22 @@ func build(kind: String, at: Vector2i) -> SectBuilding:
 		settlement_changed.emit()
 		activity.emit("%s已建成" % placed.definition["name"])
 		map_feedback.emit(Vector2(placed.area.get_center()),"建成","building")
+		map_feedback.emit(Vector2(placed.area.get_center()),describe_resources(ledger.debit(placed.base_paid),true),"cost")
+		sound_cue.emit("built")
 	return placed
 
 func upgrade(id: int, expected_level := -1) -> bool:
 	var site: SectBuilding = construction.buildings.get(id)
+	var cost := construction.upgrade_cost(site) if site != null else {}
 	if not construction.upgrade(site,calendar.seconds,expected_level):
 		return false
 	if site.kind == "hall":
 		sect_level = site.level
 	settlement_changed.emit()
 	activity.emit("%s升至 %d 阶" % [site.definition["name"],site.level])
-	map_feedback.emit(Vector2(site.area.get_center()),"升至 %d 阶" % site.level,"building")
+	map_feedback.emit(Vector2(site.area.get_center()),"升至 %d 阶" % site.level,"upgrade")
+	map_feedback.emit(Vector2(site.area.get_center()),describe_resources(cost,true),"cost")
+	sound_cue.emit("upgrade")
 	return true
 
 func demolish(id: int) -> bool:
@@ -123,6 +128,7 @@ func trade(action: String, lots := 1) -> bool:
 		return false
 	activity.emit("%s × %d · %s" % [market.deals[action]["label"],lots,
 		describe_resources(market.quote(action,lots),true)])
+	sound_cue.emit("trade")
 	return true
 
 func describe_resources(change: Dictionary, signed_values := false) -> String:
@@ -137,15 +143,23 @@ func _task_feedback(worker: SectDisciple, message: String) -> void:
 	map_feedback.emit(worker.position,message,"failure")
 
 func _work_feedback(worker: SectDisciple, changes: Dictionary, previous_cultivation: float) -> void:
+	work_completed.emit(worker.id,worker.target)
+	var offset := Vector2.ZERO
 	for key in changes:
-		if int(changes[key]) > 0:
-			map_feedback.emit(worker.position,"+%d %s" % [changes[key],data.resources[key]["label"]],"production")
+		var gain := int(changes[key])
+		if gain > 0:
+			map_feedback.emit(worker.position+offset,"+%d %s" % [gain,data.resources[key]["label"]],"production")
+			sound_cue.emit("gain")
+		elif gain < 0:
+			map_feedback.emit(worker.position+offset,"%d %s" % [gain,data.resources[key]["label"]],"cost")
+		offset += Vector2(-0.40,-0.40)
 	var before := rank_index(previous_cultivation)
 	var after := rank_index(float(worker.stats["cultivation"]))
 	if after != before:
 		var title: String = data.behavior["ranks"][after]["label"]
 		activity.emit("%s晋升%s" % [worker.name,title])
 		map_feedback.emit(worker.position,title,"rank")
+		sound_cue.emit("rank")
 
 func task_label(person: SectDisciple) -> String:
 	var site: SectBuilding = construction.buildings.get(person.target)
@@ -215,7 +229,15 @@ func restore(record: Dictionary, legacy := false) -> bool:
 		if not record.get("options") is Dictionary or not record["options"].get("feedback") is bool \
 				or not record.get("event_state") is Dictionary:
 			return false
-		options = record["options"].duplicate(true)
+		var saved: Dictionary = record["options"]
+		options["feedback"] = saved["feedback"]
+		if saved.get("muted") is bool:
+			options["muted"] = saved["muted"]
+		if SectDisciple.numbers([saved.get("effects")],1):
+			options["effects"] = clampi(int(saved["effects"]),0,2)
+		for channel in ["music","sfx","ambience"]:
+			if SectDisciple.numbers([saved.get(channel)],1):
+				options[channel] = clampf(float(saved[channel]),0.0,1.0)
 		event_state = record["event_state"].duplicate(true)
 	for key in ["world", "construction", "ledger", "calendar"]:
 		if not record.get(key) is Dictionary:
