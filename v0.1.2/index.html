@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=auto">
+  <meta name="theme-color" content="#162d26">
+  <title>修仙宗门物语 V0.1.2</title>
+  <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+  <style>
+    html,body { margin:0; overflow:hidden; width:100%; height:100%; background:#162d26; color:#f5e5bd; }
+    body { font:1rem system-ui,sans-serif; touch-action:none; }
+    canvas { display:block; border:0; outline:0; }
+    #boot { position:fixed; inset:0; display:grid; place-items:center; padding:1.4rem; background:#162d26; }
+    #boot[hidden] { display:none; }
+    .panel { width:min(100%,27rem); text-align:center; }
+    h1 { font-size:1.6rem; }
+    p { line-height:1.55; color:#c7dbc6; }
+    progress { width:100%; height:0.8rem; accent-color:#e0be77; }
+    button { padding:0.65rem 1rem; min-height:2.75rem; background:#e0be77; color:#162d26; border:0; border-radius:0.45rem; font:600 1rem system-ui,sans-serif; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="修仙宗门物语游戏画面"></canvas>
+  <div id="boot">
+    <div class="panel"><h1>修仙宗门物语 V0.1.2</h1>
+    <p id="message" role="status">正在载入游戏。</p>
+    <progress id="progress" aria-label="游戏载入进度"></progress>
+    <button id="retry" type="button" hidden>重新加载</button>
+    <noscript>请启用 JavaScript 后重新打开游戏。</noscript>
+    </div>
+  </div>
+  <script src="index.js"></script>
+  <script>
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4337780,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const boot = document.getElementById("boot");
+    const progress = document.getElementById("progress");
+    const retry = document.getElementById("retry");
+    const message = document.getElementById("message");
+    retry.addEventListener("click", () => location.reload());
+    async function launch() {
+      try {
+        const missing = Engine.getMissingFeatures({threads:false});
+        if (missing.length) throw new Error(missing.join(", "));
+        await new Engine(config).startGame({onProgress: (current,total) => {
+          if (total > 0) {
+            progress.max = total;
+            progress.value = current;
+          }
+        }});
+        boot.hidden = true;
+        document.documentElement.dataset.game = "ready";
+      } catch (error) {
+        boot.dataset.state = "error";
+        console.error(error);
+        message.textContent = "游戏加载失败。请检查网络和浏览器的 WebGL 2 支持。";
+        progress.hidden = true;
+        retry.hidden = false;
+      }
+    }
+    launch();
+  </script>
+</body>
+</html>
+
