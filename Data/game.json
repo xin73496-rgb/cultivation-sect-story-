@@ -1,0 +1,66 @@
+{
+  "world": {
+    "size": [24, 24], "max_size": [64, 64], "tile": [64, 32], "seed": 735107,
+    "walk_weight": {"grass": 1.18, "dirt": 1.12, "road": 1.0},
+    "buildable": ["grass", "dirt"], "expansion_terrain": "grass",
+    "layout": {
+      "creek": {"origin": 2.6, "wave": 1.05, "frequency": 0.44, "drift": 0.09, "half_width": 1.2, "bank_width": 2.3},
+      "pond": {"center": [20.5, 3.1], "radius_squared": 6.9},
+      "clearing": [4, 5, 15, 14], "rock_ridge": [9, 0, 6, 3],
+      "tree_chance": 0.40, "rock_chance": 0.52, "dirt_threshold": 0.79,
+      "paths": [[5, 11, 15, 1], [10, 10, 1, 8], [15, 10, 1, 1], [11, 12, 1, 1]]
+    }
+  },
+  "calendar": {
+    "day_seconds": 60.0, "hours_per_day": 24, "days_per_season": 30,
+    "seasons": ["春", "夏", "秋", "冬"], "speeds": [0, 1, 2, 3], "default_speed": 1,
+    "fixed_step": 0.05, "autosave_days": 2, "start_offset_seconds": 15.0
+  },
+  "initial": {
+    "sect_name": "云栖宗", "valley_name": "青岚谷", "sect_level": 1,
+    "resources": {"spirit": 500, "wood": 120, "stone": 100, "food": 80, "herb": 20, "pill": 0},
+    "buildings": [
+      {"kind": "hall", "origin": [9, 7]}, {"kind": "dorm", "origin": [6, 13]},
+      {"kind": "canteen", "origin": [13, 12]}, {"kind": "warehouse", "origin": [15, 8]}
+    ],
+    "disciples": [
+      {"name": "苏青禾", "age": 19, "gender": "女", "root": "木灵根", "insight": 18, "physique": 12, "role": "药师", "favor": "herb_field", "spawn": [10, 11], "skin": "qinghe"},
+      {"name": "陆长风", "age": 22, "gender": "男", "root": "风灵根", "insight": 14, "physique": 17, "role": "庶务", "favor": "lumberyard", "spawn": [11, 11], "skin": "changfeng"},
+      {"name": "沈云岫", "age": 20, "gender": "女", "root": "水灵根", "insight": 20, "physique": 10, "role": "丹师", "favor": "alchemy", "spawn": [12, 11], "skin": "yunxiu"},
+      {"name": "裴小石", "age": 18, "gender": "男", "root": "土灵根", "insight": 11, "physique": 19, "role": "庶务", "favor": "quarry", "spawn": [10, 12], "skin": "xiaoshi"},
+      {"name": "叶明霜", "age": 21, "gender": "女", "root": "火灵根", "insight": 16, "physique": 16, "role": "武修", "favor": "training", "spawn": [9, 11], "skin": "mingshuang"}
+    ],
+    "stats": {"energy": 92.0, "satiety": 90.0, "mood": 78.0, "loyalty": 82.0, "cultivation": 0.0}
+  },
+  "resources": {
+    "spirit": {"label": "灵石", "capacity": 750, "warehouse_bonus": 750},
+    "wood": {"label": "木材", "capacity": 160, "warehouse_bonus": 140},
+    "stone": {"label": "石材", "capacity": 160, "warehouse_bonus": 140},
+    "food": {"label": "粮食", "capacity": 100, "warehouse_bonus": 100},
+    "herb": {"label": "灵药", "capacity": 100, "warehouse_bonus": 120},
+    "pill": {"label": "丹药", "capacity": 60, "warehouse_bonus": 80}
+  },
+  "economy": {"journal_limit": 96},
+  "market": {
+    "sell_herb": {"label": "出售灵药", "icon": "herb", "delta": {"herb": -5, "spirit": 20}},
+    "sell_pill": {"label": "出售丹药", "icon": "pill", "delta": {"pill": -2, "spirit": 40}},
+    "buy_food": {"label": "购入粮食", "icon": "food", "delta": {"spirit": -18, "food": 12}}
+  },
+  "behavior": {
+    "max_need": 100.0, "eat_below": 57.0, "rest_below": 34.0, "critical_satiety": 18.0,
+    "critical_energy": 10.0, "satiety_decay": 0.48, "energy_decay": 0.23,
+    "extra_work_decay": 0.46, "low_need_mood_decay": 0.35, "low_mood_loyalty_decay": 0.04,
+    "low_mood": 28.0, "walk_tiles_per_second": 1.75, "decision_delay": 0.65,
+    "backoff_min": 0.85, "backoff_max": 1.55, "walk_frame_seconds": 0.135,
+    "effect_insight_scale": 0.02, "effect_level_scale": 0.25,
+    "preferred_bonus": 18.0, "distance_penalty": 0.9,
+    "challenge_bonus": {"WORK": 8.0, "TRAIN": 6.0, "CULTIVATE": 2.0},
+    "priority_labels": {"auto": "自动安排", "production": "生产优先", "cultivation": "修炼优先", "training": "训练优先"},
+    "ranks": [
+      {"min": 0, "label": "新入门"}, {"min": 45, "label": "凝气初阶"},
+      {"min": 145, "label": "凝气中阶"}, {"min": 380, "label": "凝气圆满"}
+    ]
+  },
+  "camera": {"zoom": 0.64, "min_zoom": 0.37, "max_zoom": 2.05, "zoom_step": 1.18, "drag_slop": 8.0},
+  "save": {"version": 1}
+}

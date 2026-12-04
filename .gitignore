@@ -1,0 +1,7 @@
+.godot/
+.import/
+*.tmp
+__pycache__/
+build/
+export_credentials.cfg
+*.keystore

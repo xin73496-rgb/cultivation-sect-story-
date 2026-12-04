@@ -1,0 +1,226 @@
+class_name SectWorldView
+extends Node2D
+
+var game: SectSimulation
+var art: SectArt
+var offset := Vector2.ZERO
+var zoom := 1.0
+var frame := Rect2(0, 100, 994, 525)
+var hover := Vector2i(-1, -1)
+var selected := Vector2i(-1, -1)
+var chosen_building := 0
+var chosen_person := 0
+var preview_kind := ""
+var preview_locked := false
+var revision := -1
+var ground: Array[Dictionary] = []
+var statics: Array[Dictionary] = []
+var ordered: Array[Dictionary] = []
+
+func configure(simulation: SectSimulation, assets: SectArt) -> void:
+	game = simulation
+	art = assets
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	revision = -1
+	reset_camera()
+	queue_redraw()
+
+func resize_frame(area: Rect2, first := false) -> void:
+	var shift := area.get_center() - frame.get_center()
+	frame = area
+	if first:
+		reset_camera()
+	else:
+		pan(shift)
+
+func reset_camera() -> void:
+	var tile_w := game.projection.half_tile.x
+	var width := (game.world.size.x + game.world.size.y) * tile_w
+	zoom = minf(float(game.data.game["camera"]["zoom"]), (frame.size.x - 18.0) / width)
+	var center := (Vector2(game.world.size) - Vector2.ONE) * 0.5
+	offset = frame.get_center() + Vector2(0, 8) - game.projection.to_world(center) * zoom
+	queue_redraw()
+
+func to_canvas(cell: Vector2) -> Vector2:
+	return offset + game.projection.to_world(cell) * zoom
+
+func cell_at(canvas: Vector2) -> Vector2i:
+	return game.projection.to_cell((canvas - offset) / zoom)
+
+func pan(delta: Vector2) -> void:
+	offset += delta
+	var midpoint := game.projection.to_world((Vector2(game.world.size) - Vector2.ONE) * 0.5) * zoom
+	var limit := frame.grow(72.0)
+	offset = (offset + midpoint).clamp(limit.position, limit.end) - midpoint
+	queue_redraw()
+
+func zoom_by(factor: float, pivot: Vector2) -> void:
+	var settings: Dictionary = game.data.game["camera"]
+	var anchored := (pivot - offset) / zoom
+	zoom = clampf(zoom * factor, settings["min_zoom"], settings["max_zoom"])
+	offset = pivot - anchored * zoom
+	queue_redraw()
+
+func focus(cell: Vector2) -> void:
+	offset = frame.get_center() - game.projection.to_world(cell) * zoom
+	queue_redraw()
+
+func build_cell() -> Vector2i:
+	return selected if preview_locked else hover
+
+func _draw() -> void:
+	if game == null:
+		return
+	draw_texture_rect(art.texture("UI/mountain_mist"), get_viewport_rect(), false)
+	if revision != game.world.revision:
+		_rebuild()
+	draw_set_transform(offset, 0.0, Vector2(zoom, zoom))
+	for entry in ground:
+		for support in entry["support"]:
+			draw_texture(support, entry["ground"] + Vector2(0, 16))
+		draw_texture(entry["texture"], entry["ground"])
+	_draw_selection()
+	var items := statics.duplicate()
+	for person: SectDisciple in game.agents.values():
+		items.append(_character_item(person))
+	items.sort_custom(func(left, right):
+		if is_equal_approx(left["depth"], right["depth"]):
+			return left["tie"] < right["tie"]
+		return left["depth"] < right["depth"])
+	ordered = SectDepthOrder.calculate(items)
+	for item in ordered:
+		var box: Rect2 = item["box"]
+		if item.has("source"):
+			draw_texture_rect_region(item["texture"], box, item["source"])
+		else:
+			draw_texture(item["texture"], box.position)
+	_draw_preview()
+	draw_set_transform(Vector2.ZERO)
+
+func _rebuild() -> void:
+	ground.clear()
+	statics.clear()
+	for y in range(game.world.size.y):
+		for x in range(game.world.size.x):
+			var cell := Vector2i(x, y)
+			var kind := game.world.terrain(cell)
+			var variation := (x * 71 + y * 43 + x * y * 17) % 3
+			var center := game.projection.to_world(Vector2(cell))
+			var texture := art.texture("Terrain/%s_%d" % [kind, variation])
+			var supports: Array[Texture2D] = []
+			if y == game.world.size.y - 1:
+				supports.append(art.texture("Terrain/cliff_left"))
+			if x == game.world.size.x - 1:
+				supports.append(art.texture("Terrain/cliff_right"))
+			var building := game.construction.by_cell(cell)
+			if building != null and building.kind == "road":
+				texture = _building_texture(building.kind, building.level)
+			ground.append({"ground": center - game.projection.half_tile,
+				"texture": texture, "support": supports, "depth": center.y})
+			if kind == "tree" or kind == "rock":
+				var path := "Terrain/%s_%d" % ["canopy" if kind == "tree" else "boulder", variation]
+				var landmark := art.texture(path)
+				var box := Rect2(center - Vector2(landmark.get_width() * 0.5, landmark.get_height() - 7),
+					landmark.get_size())
+				statics.append({"grid": Rect2(Vector2(cell) - Vector2(0.32, 0.32), Vector2(0.64, 0.64)),
+					"depth": center.y, "tie": y * game.world.size.x + x, "box": box, "texture": landmark})
+	ground.sort_custom(func(left, right): return left["depth"] < right["depth"])
+	for building: SectBuilding in game.construction.buildings.values():
+		if building.kind != "road":
+			var sprite := _building_texture(building.kind, building.level)
+			var box := _building_box(building.origin, building.area.size, sprite)
+			statics.append({"grid": Rect2(Vector2(building.origin) - Vector2(0.48,0.48),
+					Vector2(building.area.size) - Vector2(0.04,0.04)),
+				"depth": box.end.y - 7, "tie": 5000 + building.id, "id": building.id,
+				"type": "building", "box": box, "texture": sprite})
+	revision = game.world.revision
+
+func _building_texture(kind: String, level: int) -> Texture2D:
+	if kind in ["road", "lantern", "planter"] and level > 1:
+		return art.texture("Buildings/" + kind + "_2")
+	return art.texture("Buildings/" + kind)
+
+func _building_box(at: Vector2i, size: Vector2i, image: Texture2D) -> Rect2:
+	var foot := game.projection.to_world(Vector2(at + size - Vector2i.ONE))
+	foot.y += game.projection.half_tile.y
+	return Rect2(foot + Vector2(-image.get_width() * 0.5, 6.0 - image.get_height()), image.get_size())
+
+func _character_item(person: SectDisciple) -> Dictionary:
+	var location := game.render_position(person)
+	var center := game.projection.to_world(location)
+	var row := 7
+	match person.state:
+		"MOVE": row = person.direction
+		"WORK", "TRAIN", "EAT": row = 4
+		"CULTIVATE": row = 5
+		"REST": row = 6
+	var interval := float(game.data.behavior["walk_frame_seconds"])
+	var animation := int(person.phase / (interval if person.state == "MOVE" else interval * 2.0)) % 4
+	if person.state == "IDLE":
+		animation = 0
+	return {"grid": Rect2(location - Vector2(0.10,0.10), Vector2(0.20,0.20)),
+		"depth": center.y, "tie": 10000 + person.id, "id": person.id, "type": "person",
+		"box": Rect2(center - Vector2(16,35), Vector2(32,42)),
+		"source": Rect2(animation * 32, row * 42, 32, 42),
+		"texture": art.texture("Characters/" + person.skin)}
+
+func _draw_selection() -> void:
+	if not preview_kind.is_empty():
+		var at := build_cell()
+		if not game.world.bounds().has_point(at):
+			return
+		var size := game.data.cell(game.data.buildings[preview_kind]["size"])
+		var legal := game.construction.placement_problem(preview_kind, at).is_empty()
+		var color := Color("#b3e2ab") if legal else Color("#f3907d")
+		_outline(Rect2i(at,size), color, 0.28)
+		return
+	if chosen_building != 0:
+		var building: SectBuilding = game.construction.buildings.get(chosen_building)
+		if building != null:
+			_outline(building.area, Color("#f3cf83"), 0.24)
+	elif chosen_person != 0 and game.agents.has(chosen_person):
+		var person: SectDisciple = game.agents[chosen_person]
+		var point := game.projection.to_world(game.render_position(person))
+		var ring := PackedVector2Array([point + Vector2(-13,0), point + Vector2(0,-6),
+			point + Vector2(13,0), point + Vector2(0,6), point + Vector2(-13,0)])
+		draw_polyline(ring, Color("#f3cf83"), 2.0, true)
+	elif game.world.bounds().has_point(selected):
+		_outline(Rect2i(selected,Vector2i.ONE), Color("#e7ce9c"), 0.15)
+	elif game.world.bounds().has_point(hover):
+		_outline(Rect2i(hover,Vector2i.ONE), Color(0.94,0.88,0.72,0.40), 0.0)
+
+func _outline(area: Rect2i, color: Color, transparency: float) -> void:
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var diamond := game.projection.diamond(game.projection.to_world(Vector2(x,y)))
+			if transparency > 0.0:
+				draw_colored_polygon(diamond, Color(color,color.a*transparency))
+			diamond.append(diamond[0])
+			draw_polyline(diamond,color,2.0,true)
+
+func _draw_preview() -> void:
+	var at := build_cell()
+	if preview_kind.is_empty() or not game.world.bounds().has_point(at):
+		return
+	var size := game.data.cell(game.data.buildings[preview_kind]["size"])
+	var sprite := _building_texture(preview_kind, 1)
+	var valid := game.construction.placement_problem(preview_kind, at).is_empty()
+	var color := Color(0.8,1.0,0.83,0.60) if valid else Color(1.0,0.48,0.42,0.57)
+	if preview_kind == "road":
+		draw_texture(sprite,game.projection.to_world(Vector2(at))-game.projection.half_tile,color)
+	else:
+		draw_texture(sprite,_building_box(at,size,sprite).position,color)
+
+func item_at(canvas: Vector2) -> Dictionary:
+	var point := (canvas - offset) / zoom
+	for index in range(ordered.size()-1,-1,-1):
+		var item := ordered[index]
+		var box: Rect2 = item["box"]
+		if not box.has_point(point):
+			continue
+		var relative := point - box.position
+		if item.has("source"):
+			relative += item["source"].position
+		if art.pixel_is_visible(item["texture"], relative):
+			return item
+	return {}
